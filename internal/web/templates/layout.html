@@ -1,0 +1,76 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}} · Iridium</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{{if and .User.ID (not .User.MustChangePassword)}}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22"> Iridium</a>
+    {{if gt (len .Tenants) 1}}
+    <form method="post" action="/tenant/switch" class="tenant-switch">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="tenant-select" class="muted small">Tenant</label>
+      <select id="tenant-select" name="tenant" data-autosubmit>
+        {{range .Tenants}}<option value="{{.ID}}" {{if eq .ID $.Tenant.ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <noscript><button class="btn small">Switch</button></noscript>
+    </form>
+    {{else}}
+    <div class="tenant-switch"><span class="muted small">Tenant</span><strong>{{.Tenant.Name}}</strong></div>
+    {{end}}
+    <nav>
+      <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Dashboard</a>
+      <a href="/certs" class="{{if eq .Nav "certs"}}active{{end}}">Certificates</a>
+      {{if .Can "issue"}}<a href="/issue" class="{{if eq .Nav "issue"}}active{{end}}">Issue certificate</a>{{end}}
+      <a href="/cas" class="{{if eq .Nav "cas"}}active{{end}}">Certificate authorities</a>
+      <a href="/profiles" class="{{if eq .Nav "profiles"}}active{{end}}">Profiles</a>
+      {{if .Can "policy"}}
+      <a href="/acme" class="{{if eq .Nav "acme"}}active{{end}}">ACME</a>
+      <a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">Notifications</a>
+      {{end}}
+      {{if .Can "users"}}
+      <a href="/users" class="{{if eq .Nav "users"}}active{{end}}">Users</a>
+      <a href="/tenant/settings" class="{{if eq .Nav "tenant"}}active{{end}}">Tenant settings</a>
+      {{end}}
+      {{if .Can "audit"}}<a href="/audit" class="{{if eq .Nav "audit"}}active{{end}}">Audit log</a>{{end}}
+      {{if .Super}}
+      <div class="nav-sep">Administration</div>
+      <a href="/tenants" class="{{if eq .Nav "tenants"}}active{{end}}">Tenants</a>
+      <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">System settings</a>
+      {{end}}
+    </nav>
+    <div class="sidebar-foot">
+      <a href="/account" class="{{if eq .Nav "account"}}active{{end}}">{{.User.Username}}</a>
+      <span class="muted small">{{roleLabel .User.Role}}</span>
+      <div class="foot-actions">
+        <button type="button" class="btn small ghost" data-theme-toggle title="Toggle light/dark">Theme</button>
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small ghost">Sign out</button></form>
+      </div>
+      <span class="muted tiny">{{.Version}}</span>
+    </div>
+  </aside>
+  <main class="content">
+    {{if .Sealed}}<div class="banner bad">Iridium is <strong>sealed</strong>: issuance, ACME and CRL signing are paused; published CRLs are still served. {{if .Super}}<a href="/unseal">Unseal now</a>{{else}}Ask a super admin to unseal it.{{end}}</div>{{end}}
+    {{with .Flash}}<div class="flash ok" role="status">{{.}}</div>{{end}}
+    {{with .FlashErr}}<div class="flash bad" role="alert">{{.}}</div>{{end}}
+    {{template "content" .}}
+  </main>
+</div>
+{{else}}
+<main class="auth">
+  <div class="auth-brand"><img src="/static/favicon.svg" alt="" width="28" height="28"> Iridium</div>
+  {{with .Flash}}<div class="flash ok" role="status">{{.}}</div>{{end}}
+  {{with .FlashErr}}<div class="flash bad" role="alert">{{.}}</div>{{end}}
+  {{template "content" .}}
+</main>
+{{end}}
+</body>
+</html>{{end}}

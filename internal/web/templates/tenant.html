@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$t := .Data.T}}
+<div class="page-head"><h1>Tenant settings</h1></div>
+<form method="post" action="/tenant/settings" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label class="field">Name<input name="name" value="{{$t.Name}}" {{if not .Super}}readonly{{end}}></label>
+  <label class="field">Slug<input value="{{$t.Slug}}" readonly></label>
+  <label class="field">Allowed domains<textarea name="domains" rows="4" class="mono small" {{if not .Super}}readonly{{end}}>{{range $t.AllowedDomains}}{{.}}
+{{end}}</textarea></label>
+  <label class="field">Allowed IP ranges<textarea name="ips" rows="4" class="mono small" {{if not .Super}}readonly{{end}}>{{range $t.AllowedIPRanges}}{{.}}
+{{end}}</textarea></label>
+  <p class="span2 muted small">Empty lists allow any name. Changing domains does not alter existing name-constrained CAs; re-issue them to apply new constraints.</p>
+  <fieldset class="field span2"><legend>Policies</legend>
+    <label class="check"><input type="checkbox" name="mfa_all" {{if $t.MFAForAll}}checked{{end}}> Require two-factor authentication for all users (admins always need it)</label>
+    <label class="check"><input type="checkbox" name="op_revoke" {{if $t.OperatorCanRevoke}}checked{{end}}> Operators may revoke certificates</label>
+    <label class="check"><input type="checkbox" name="op_keygen" {{if $t.OperatorCanKeygen}}checked{{end}}> Operators may generate keys on the server</label>
+    {{if and .Super (ne $t.ID "system")}}<label class="check"><input type="checkbox" name="suspended" {{if eq $t.Status "suspended"}}checked{{end}}> Suspend tenant (blocks logins, issuance and ACME)</label>{{end}}
+  </fieldset>
+  <div class="span2"><button class="btn primary">Save</button></div>
+</form>
+{{end}}

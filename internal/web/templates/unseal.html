@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1>Unseal</h1>
+{{if .Sealed}}
+<form method="post" action="/unseal" class="card narrow">
+  <p>The master key is not in memory. Enter the unseal passphrase or the recovery key to load it.</p>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label class="field">Passphrase or recovery key<input type="password" name="secret" autocomplete="off" required autofocus></label>
+  <button class="btn primary wide">Unseal</button>
+  <p class="muted small">Attempts are rate-limited and audited. For unattended restarts, see "Auto-unseal" in the installation guide.</p>
+</form>
+{{else}}
+<div class="card narrow">
+  <p><span class="badge ok">unsealed</span> The CA keys are available.</p>
+  <form method="post" action="/seal" data-confirm="Seal now? Issuance and ACME stop until someone unseals again.">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn danger">Seal now</button>
+  </form>
+</div>
+{{end}}
+{{end}}

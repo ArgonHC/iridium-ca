@@ -1,0 +1,62 @@
+{{define "content"}}
+<div class="page-head"><h1>Issue certificate</h1></div>
+{{if not .Data.CAs}}<div class="flash bad">This tenant has no active issuing CA yet. <a href="/cas">Create or activate one</a> first.</div>{{end}}
+<div class="tabs">
+  <a href="/issue?mode=csr" class="{{if eq .Data.Mode "csr"}}active{{end}}">From a CSR (recommended)</a>
+  {{if .Data.CanKeygen}}<a href="/issue?mode=keygen" class="{{if eq .Data.Mode "keygen"}}active{{end}}">Generate key on the server</a>{{end}}
+</div>
+<form method="post" action="/issue" enctype="multipart/form-data" class="card form-grid" id="issue-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="mode" value="{{.Data.Mode}}">
+  <input type="hidden" name="renew" value="{{.Data.Renew}}">
+  <label class="field">Preset
+    <select name="preset" data-preset>
+      <option value="">— choose a target application (optional) —</option>
+      {{range .Data.Presets}}<option value="{{.ID}}" data-profile="builtin:{{.Profile}}" data-keytype="{{.KeyType}}" data-format="{{.Format}}" data-notes="{{.Notes}}">{{.Name}}</option>{{end}}
+    </select>
+    <span class="muted small" data-preset-notes></span>
+  </label>
+  <label class="field">Issuing CA
+    <select name="ca" required>{{range .Data.CAs}}<option value="{{.ID}}" {{if eq .ID $.Data.CA}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </label>
+  <label class="field">Profile
+    <select name="profile" required data-profile-select>{{range .Data.Profiles}}{{if not .ACME}}<option value="{{.ID}}" {{if eq .ID $.Data.Profile}}selected{{end}}>{{.Name}} ({{.Ref}}) · max {{.MaxDays}} days</option>{{end}}{{end}}</select>
+  </label>
+  {{if eq .Data.Mode "csr"}}
+  <label class="field span2">CSR (PEM)
+    <textarea name="csr" rows="8" class="mono small" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+    <span class="muted small">Or upload a file: <input type="file" name="csrfile" accept=".csr,.pem,.req,.txt"></span>
+  </label>
+  <label class="field span2">Names <span class="muted small">(optional: overrides the names in the CSR; one per line — DNS names, IP addresses)</span>
+    <textarea name="names" rows="3" class="mono small">{{.Data.Names}}</textarea>
+  </label>
+  {{else}}
+  <label class="field span2">Names <span class="muted small">(one per line; DNS names and IP addresses — the first becomes the common name)</span>
+    <textarea name="names" rows="4" class="mono small" required>{{.Data.Names}}</textarea>
+  </label>
+  <label class="field">Key type
+    <select name="keytype" data-keytype>{{range .Data.KeyTypes}}<option value="{{.}}">{{keyLabel .}}</option>{{end}}</select>
+  </label>
+  <label class="field">Output
+    <select name="format" data-format>
+      <option value="pem-zip">ZIP with PEM files (key unencrypted)</option>
+      <option value="p12">PKCS#12 (.p12) — modern AES-256</option>
+      <option value="p12-legacy">PKCS#12 (.p12) — compatible 3DES for older Windows</option>
+    </select>
+  </label>
+  <label class="field span2">PKCS#12 password <span class="muted small">(needed for .p12; write it down — it is not stored)</span>
+    <input name="p12password" value="{{.Data.P12Password}}" autocomplete="off" class="mono" minlength="12">
+  </label>
+  <p class="span2 flash warn small">The private key is generated in memory, sent to you once in this download and never stored by Iridium. Generating the key on the target system and uploading a CSR is safer.</p>
+  {{end}}
+  <details class="span2"><summary>Advanced</summary>
+    <div class="form-grid">
+      <label class="field">Common name <span class="muted small">(optional)</span><input name="cn" value="{{.Data.CN}}"></label>
+      <label class="field">Organisation <span class="muted small">(optional)</span><input name="org"></label>
+      <label class="field">Validity in days <span class="muted small">(empty = profile default)</span><input name="days" type="number" min="1" max="825"></label>
+    </div>
+  </details>
+  <div class="span2"><button class="btn primary">{{if eq .Data.Mode "csr"}}Issue certificate{{else}}Generate and download{{end}}</button></div>
+</form>
+{{if .Data.Tenant.AllowedDomains}}<p class="muted small">Allowed domains in this tenant: {{join .Data.Tenant.AllowedDomains ", "}}{{if .Data.Tenant.AllowedIPRanges}}; IP ranges: {{join .Data.Tenant.AllowedIPRanges ", "}}{{end}}</p>{{end}}
+{{end}}

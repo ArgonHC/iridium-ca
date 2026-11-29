@@ -1,0 +1,10 @@
+{{define "content"}}
+<form method="post" action="/login/mfa" class="card narrow">
+  <h1>Two-factor authentication</h1>
+  <p class="muted">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="next" value="{{.Data.Next}}">
+  <label class="field">Code<input name="code" autocomplete="one-time-code" inputmode="numeric" required autofocus></label>
+  <button class="btn primary wide">Verify</button>
+</form>
+{{end}}

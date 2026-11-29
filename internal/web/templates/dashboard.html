@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="page-head"><h1>Dashboard</h1>{{if .Can "issue"}}<a class="btn primary" href="/issue">Issue certificate</a>{{end}}</div>
+<div class="stats">
+  <a class="stat" href="/certs?status=active"><span class="num">{{.Data.Stats.Active}}</span><span>Active</span></a>
+  <a class="stat warn" href="/certs?status=expiring"><span class="num">{{.Data.Stats.Expiring}}</span><span>Expiring ≤ 30 days</span></a>
+  <a class="stat bad" href="/certs?status=expired"><span class="num">{{.Data.Stats.Expired}}</span><span>Expired</span></a>
+  <a class="stat neutral" href="/certs?status=revoked"><span class="num">{{.Data.Stats.Revoked}}</span><span>Revoked</span></a>
+  <div class="stat neutral"><span class="num">{{.Data.Stats.ACMEIssued30d}}</span><span>ACME issued (30 days)</span></div>
+</div>
+<div class="grid two">
+  <section class="card">
+    <h2>Expiring soon</h2>
+    {{if .Data.Expiring}}
+    <table class="data"><thead><tr><th>Common name</th><th>Expires</th><th class="num">Days</th></tr></thead><tbody>
+      {{range .Data.Expiring}}<tr><td><a href="/certs/{{.ID}}">{{.CommonName}}</a></td><td>{{date .NotAfter}}</td><td class="num"><span class="badge warn">{{daysLeft .NotAfter}}</span></td></tr>{{end}}
+    </tbody></table>
+    {{else}}<p class="muted">Nothing expires in the next 30 days (renewed certificates are not counted).</p>{{end}}
+  </section>
+  <section class="card">
+    <h2>Certificate authorities</h2>
+    {{if .Data.CAs}}
+    <table class="data"><thead><tr><th>Name</th><th>Status</th><th>CRL next update</th></tr></thead><tbody>
+      {{range .Data.CAs}}<tr><td><a href="/cas/{{.CA.ID}}">{{.CA.Name}}</a><div class="muted small">{{.CA.Kind}} · {{.CA.Mode}}</div>{{with .Warning}}<div class="small warn-text">{{.}}</div>{{end}}</td>
+      <td><span class="badge {{statusClass .CA.Status}}">{{.CA.Status}}</span></td>
+      <td>{{if .HasCRL}}{{datetime .CRL.NextUpdate}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}
+    </tbody></table>
+    {{else}}<p class="muted">No CA in this tenant yet. <a href="/cas">Create one</a>.</p>{{end}}
+  </section>
+</div>
+{{if .Can "audit"}}
+<section class="card">
+  <h2>Recent activity</h2>
+  <table class="data compact"><tbody>
+    {{range .Data.Recent}}<tr><td class="nowrap muted">{{datetime .Time}}</td><td>{{.ActorName}}</td><td><code>{{.Action}}</code></td><td><span class="badge {{statusClass .Outcome}}">{{.Outcome}}</span></td></tr>{{end}}
+  </tbody></table>
+  <a href="/audit" class="small">Open the audit log</a>
+</section>
+{{end}}
+{{end}}

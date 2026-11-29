@@ -1,0 +1,120 @@
+{{define "content"}}
+{{$ca := .Data.CA}}
+<div class="page-head">
+  <div><h1>{{$ca.Name}}</h1><span class="badge {{statusClass $ca.Status}}">{{$ca.Status}}</span> <span class="muted small">{{$ca.Kind}} · {{$ca.Mode}}{{if $ca.IssuesLeaves}} · single-tier{{end}}</span></div>
+  <a class="btn ghost" href="/cas">All CAs</a>
+</div>
+{{if eq $ca.Status "pending"}}
+<section class="card highlight">
+  <h2>Waiting for the signed certificate</h2>
+  <ol class="steps">
+    <li><a class="btn small" href="/cas/{{$ca.ID}}/file/csr.pem">Download CSR</a> and copy it to the air-gapped host.</li>
+    <li>Compare the key fingerprint: <code class="tiny">iridium offline inspect-csr</code> must show the same SPKI value as below.</li>
+    <li>Sign it: <code class="small">iridium offline sign --vault /media/vault --csr {{$ca.Slug}}.csr --days 1825 --path-len 0</code></li>
+    <li>Upload the signed certificate here:</li>
+  </ol>
+  <form method="post" action="/cas/{{$ca.ID}}/activate" enctype="multipart/form-data" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Signed certificate<input type="file" name="file" accept=".crt,.pem"></label>
+    <label class="field">… or paste PEM<textarea name="pem" rows="3" class="mono small"></textarea></label>
+    <div class="span2"><button class="btn primary">Activate CA</button></div>
+  </form>
+</section>
+{{end}}
+<div class="grid two">
+  <section class="card">
+    <h2>Details</h2>
+    <dl class="kv">
+      <dt>Subject</dt><dd class="mono small">{{$ca.SubjectDN}}</dd>
+      {{if .Data.Parent.ID}}<dt>Parent</dt><dd><a href="/cas/{{.Data.Parent.ID}}">{{.Data.Parent.Name}}</a></dd>{{end}}
+      <dt>Key</dt><dd>{{keyLabel $ca.KeyAlgorithm}}</dd>
+      {{if $ca.CertDER}}<dt>Validity</dt><dd>{{date $ca.NotBefore}} – {{date $ca.NotAfter}}</dd>
+      <dt>Serial</dt><dd class="mono small">{{$ca.SerialHex}}</dd>
+      <dt>SHA-256</dt><dd class="mono tiny wrap">{{.Data.Fingerprint}}</dd>{{end}}
+      {{if .Data.SPKI}}<dt>SPKI SHA-256</dt><dd class="mono tiny wrap">{{.Data.SPKI}}</dd>{{end}}
+      {{with $ca.NameConstraints}}<dt>Name constraints</dt><dd class="small">{{join .DNS ", "}} {{join .IPs ", "}}</dd>{{end}}
+      <dt>CRL URL</dt><dd class="mono tiny wrap">{{.Data.CRLURL}}</dd>
+      <dt>AIA URL</dt><dd class="mono tiny wrap">{{.Data.CertURL}}</dd>
+    </dl>
+    <div class="btn-row">
+      {{if $ca.CertDER}}<a class="btn small" href="/cas/{{$ca.ID}}/file/cert.pem">Certificate (PEM)</a>
+      <a class="btn small" href="/cas/{{$ca.ID}}/file/cert.der">DER (.cer)</a>
+      <a class="btn small" href="/cas/{{$ca.ID}}/file/chain.pem">Chain</a>{{end}}
+      {{if $ca.CSRDER}}<a class="btn small" href="/cas/{{$ca.ID}}/file/csr.pem">CSR</a>{{end}}
+    </div>
+  </section>
+  <section class="card">
+    <h2>Revocation list</h2>
+    {{if .Data.HasCRL}}
+    <dl class="kv"><dt>CRL number</dt><dd class="mono small">{{.Data.CRL.Number}}</dd><dt>This update</dt><dd>{{datetime .Data.CRL.ThisUpdate}}</dd>
+    <dt>Next update</dt><dd>{{datetime .Data.CRL.NextUpdate}} <span class="muted small">({{daysLeft .Data.CRL.NextUpdate}} days)</span></dd><dt>Source</dt><dd>{{.Data.CRL.Source}}</dd></dl>
+    <a class="btn small" href="/cas/{{$ca.ID}}/file/crl.pem">Download CRL</a>
+    {{else}}<p class="muted">No CRL published yet.</p>{{end}}
+    {{if .Can "cas"}}
+      {{if eq $ca.Mode "offline"}}
+      <form method="post" action="/cas/{{$ca.ID}}/crl" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="field">Upload root.crl from the vault<input type="file" name="file" accept=".crl,.pem"></label>
+        <button class="btn">Import CRL</button>
+      </form>
+      {{else if ne $ca.Status "pending"}}
+      <form method="post" action="/cas/{{$ca.ID}}/refresh-crl" class="stack">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .Data.IsRootWithPass}}<label class="field">Root passphrase<input type="password" name="rootpass" autocomplete="off" required></label>{{end}}
+        <button class="btn">Re-sign CRL now</button>
+        {{if .Data.IsRootWithPass}}<p class="muted small">Root CRLs are valid for {{$ca.CRLValidityDays}} days and must be re-signed manually before they expire; Iridium reminds you.</p>{{end}}
+      </form>
+      {{end}}
+    {{end}}
+  </section>
+</div>
+{{if .Data.Children}}
+<section class="card"><h2>Subordinate CAs</h2>
+<table class="data"><tbody>{{range .Data.Children}}<tr><td><a href="/cas/{{.ID}}">{{.Name}}</a></td><td><span class="badge {{statusClass .Status}}">{{.Status}}</span></td><td class="small">{{date .NotAfter}}</td></tr>{{end}}</tbody></table>
+</section>
+{{end}}
+<section class="card">
+  <h2>Trust this hierarchy</h2>
+  <p>Install the root <strong>{{.Data.Root.Name}}</strong> on every client. Always compare the fingerprint, because it is downloaded over plain HTTP.</p>
+  <p class="mono tiny wrap">SHA-256: {{.Data.RootFP}}</p>
+  <details open><summary>Debian / Ubuntu / Proxmox VE / PBS</summary>
+<pre class="small" id="snip-debian">f=/usr/local/share/ca-certificates/{{.Data.RootFile}}.crt
+curl -fsSL {{.Data.RootURL}} -o /tmp/root.der
+openssl x509 -inform DER -in /tmp/root.der -out "$f"
+actual=$(openssl x509 -in "$f" -noout -fingerprint -sha256 | cut -d= -f2)
+if [ "$actual" = "{{.Data.RootFP}}" ]; then update-ca-certificates; else rm -f "$f"; echo "Fingerprint mismatch" >&2; fi</pre>
+<button type="button" class="btn small" data-copy="#snip-debian">Copy</button></details>
+  <details><summary>Windows (PowerShell as administrator)</summary>
+<pre class="small" id="snip-win">Invoke-WebRequest {{.Data.RootURL}} -OutFile $env:TEMP\iridium-root.cer
+(Get-PfxCertificate $env:TEMP\iridium-root.cer).GetCertHashString('SHA256')   # must be {{.Data.RootFPPlain}}
+Import-Certificate -FilePath $env:TEMP\iridium-root.cer -CertStoreLocation Cert:\LocalMachine\Root</pre>
+<button type="button" class="btn small" data-copy="#snip-win">Copy</button><p class="small muted">Domains: distribute with a GPO (Computer Configuration › Windows Settings › Security Settings › Public Key Policies › Trusted Root Certification Authorities).</p></details>
+  <details><summary>macOS</summary><pre class="small">curl -fsSL {{.Data.RootURL}} -o /tmp/iridium-root.cer
+shasum -a 256 /tmp/iridium-root.cer
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/iridium-root.cer</pre></details>
+  <details><summary>Firefox, Java, containers</summary><ul class="small">
+    <li>Firefox: enterprise policy <code>"Certificates": {"ImportEnterpriseRoots": true}</code> (Windows/macOS) or <code>"Install": ["/path/root.crt"]</code> (Linux).</li>
+    <li>Java: <code>keytool -importcert -cacerts -alias iridium -file root.cer</code></li>
+    <li>Containers: mount the bundle and set <code>SSL_CERT_FILE</code>, <code>REQUESTS_CA_BUNDLE</code> (Python) or <code>NODE_EXTRA_CA_CERTS</code> (Node.js).</li>
+  </ul></details>
+</section>
+{{if and (.Can "cas") (eq $ca.Status "active")}}
+<div class="grid two">
+  <section class="card">
+    <h2>Retire</h2><p class="small muted">Stops new issuance; CRLs continue until the CA expires.</p>
+    <form method="post" action="/cas/{{$ca.ID}}/retire" data-confirm="Retire {{$ca.Name}}?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Retire CA</button></form>
+  </section>
+  {{if eq $ca.Kind "intermediate"}}
+  <section class="card danger-zone">
+    <h2>Revoke</h2>
+    <form method="post" action="/cas/{{$ca.ID}}/revoke" data-confirm="Revoke {{$ca.Name}}? All certificates it issued become untrusted for clients that check revocation.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Reason<select name="reason">{{range .Data.Reasons}}<option value="{{.Code}}">{{.Label}}</option>{{end}}</select></label>
+      {{if .Data.NeedsRootPass}}<label class="field">Root passphrase<input type="password" name="rootpass" autocomplete="off"></label>{{end}}
+      <button class="btn danger">Revoke CA</button>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

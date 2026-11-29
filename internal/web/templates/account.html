@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Account</h1>
+<div class="grid two">
+  <section class="card">
+    <h2>Profile</h2>
+    <dl class="kv">
+      <dt>Username</dt><dd>{{.Data.U.Username}}</dd>
+      <dt>Role</dt><dd>{{roleLabel .Data.U.Role}}</dd>
+      <dt>Last sign-in</dt><dd>{{datetime .Data.U.LastLogin}}</dd>
+      <dt>Password changed</dt><dd>{{datetime .Data.U.PasswordChanged}}</dd>
+    </dl>
+    <a class="btn" href="/account/password">Change password</a>
+  </section>
+  <section class="card">
+    <h2>Two-factor authentication</h2>
+    {{if .Data.U.TOTPEnabled}}<p><span class="badge ok">active</span> {{.Data.RecoveryLeft}} recovery codes left.</p>{{else}}<p><span class="badge bad">not set up</span></p>{{end}}
+    <a class="btn" href="/account/totp">{{if .Data.U.TOTPEnabled}}Replace authenticator{{else}}Set up{{end}}</a>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,54 @@
+# Iridium configuration — /etc/iridium/iridium.toml
+# Changes take effect after: systemctl restart iridium
+# Unknown keys are rejected, so typos are caught at start-up.
+
+[server]
+# DNS name clients use to reach Iridium. It goes into the service
+# certificate, the ACME directory URLs and every CRL/AIA URL that is written
+# into issued certificates — choose it carefully, it is hard to change later.
+pki_host = "pki.example.internal"
+
+data_dir = "/var/lib/iridium"
+
+# Listeners. An empty value disables a listener. If acme_listen equals
+# admin_listen, both are served on one port (ACME under /acme/).
+admin_listen = ":8443"   # web UI, HTTPS
+acme_listen  = ":9443"   # ACME directories, HTTPS
+repo_listen  = ":80"     # public CRL/CA certificate repository, plain HTTP (RFC 5280)
+
+# Public base URLs. Derived from pki_host and the listen ports when empty;
+# set them when Iridium runs behind a reverse proxy or port forwarding.
+# admin_base_url = "https://pki.example.internal:8443"
+# acme_base_url  = "https://pki.example.internal:9443"
+# repo_base_url  = "http://pki.example.internal"
+
+# Service TLS certificate. Empty = Iridium issues its own from the system
+# issuing CA (90 days, renewed automatically) after the first unseal.
+# tls_cert_file = "/etc/iridium/tls/fullchain.pem"
+# tls_key_file  = "/etc/iridium/tls/privkey.pem"
+
+# App key (protects TOTP secrets, EAB keys, SMTP password and the audit MAC).
+# The service receives it as the systemd credential "iridium-app-key"; this
+# path is used by CLI commands run outside the service. Files ending in .cred
+# are decrypted with systemd-creds.
+app_key_file = "/etc/iridium/credentials/iridium-app-key.cred"
+
+[log]
+level = "info"   # debug, info, warn, error
+
+[backup]
+dir  = "/var/backups/iridium"
+keep = 14        # daily backups to keep
+hour = 3         # local hour of the daily backup
+
+[acme]
+http01_port = 80
+# Resolvers for DNS-01 validation (host:port). Empty = system resolver.
+# Point this at your internal DNS if public resolvers cannot see the zone.
+dns_resolvers = []
+# Allow HTTP-01 validation against loopback addresses (testing only).
+allow_loopback = false
+
+[session]
+idle_minutes = 30
+max_hours    = 12

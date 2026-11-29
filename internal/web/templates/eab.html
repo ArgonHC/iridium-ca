@@ -1,0 +1,65 @@
+{{define "content"}}
+<div class="page-head"><h1>EAB credentials for {{.Data.Label}}</h1><a class="btn" href="/acme">Back to ACME</a></div>
+<section class="card highlight">
+  <p><strong>Copy these values now.</strong> The HMAC key is shown only once; Iridium keeps it encrypted and it can be used for exactly one account.</p>
+  <dl class="kv">
+    <dt>Directory URL</dt><dd><code class="small" id="v-dir">{{.Data.Dir}}</code> <button type="button" class="btn small" data-copy="#v-dir">Copy</button></dd>
+    <dt>EAB key ID (kid)</dt><dd><code class="small" id="v-kid">{{.Data.Kid}}</code> <button type="button" class="btn small" data-copy="#v-kid">Copy</button></dd>
+    <dt>EAB HMAC key</dt><dd><code class="small wrap" id="v-key">{{.Data.Key}}</code> <button type="button" class="btn small" data-copy="#v-key">Copy</button></dd>
+  </dl>
+</section>
+<section class="card">
+  <h2>Client configuration</h2>
+  <p class="muted small">Install the Iridium root certificate on the client first (CA page › Trust this hierarchy).</p>
+  <details open><summary>Proxmox VE (8.2+) / Proxmox Backup Server (3.1+)</summary>
+<p class="small">GUI (PVE): Datacenter › ACME › Accounts › Add › ACME Directory “Custom”, URL as above; tick External Account Binding and paste the key ID and HMAC key. Then node › System › Certificates › ACME › Add domain, choose the account, “Order Certificates Now”.</p>
+<p class="small">CLI (PVE and PBS ask for the EAB values because the directory requires them):</p>
+<pre class="small"># Proxmox VE
+pvenode acme account register iridium admin@example.com --directory {{.Data.Dir}}
+pvenode config set --acme account=iridium,domains=pve01.example.internal
+pvenode acme cert order
+
+# Proxmox Backup Server (the account must be called "default")
+proxmox-backup-manager acme account register default admin@example.com --directory {{.Data.Dir}}
+proxmox-backup-manager node update --acme account=default
+proxmox-backup-manager node update --acmedomain0 domain=pbs01.example.internal
+proxmox-backup-manager acme cert order</pre></details>
+  <details><summary>certbot (nginx / Apache / standalone)</summary>
+<pre class="small">certbot certonly --standalone -d host.example.internal \
+  --server {{.Data.Dir}} \
+  --eab-kid {{.Data.Kid}} --eab-hmac-key {{.Data.Key}} \
+  --agree-tos -m admin@example.com</pre></details>
+  <details><summary>acme.sh</summary>
+<pre class="small">acme.sh --register-account --server {{.Data.Dir}} \
+  --eab-kid {{.Data.Kid}} --eab-hmac-key {{.Data.Key}}
+acme.sh --issue --server {{.Data.Dir}} -d host.example.internal --standalone</pre></details>
+  <details><summary>Caddy</summary>
+<pre class="small">{
+  acme_ca {{.Data.Dir}}
+  acme_eab {
+    key_id {{.Data.Kid}}
+    mac_key {{.Data.Key}}
+  }
+}</pre></details>
+  <details><summary>Traefik</summary>
+<pre class="small">certificatesResolvers:
+  iridium:
+    acme:
+      caServer: {{.Data.Dir}}
+      email: admin@example.com
+      storage: /data/acme.json
+      eab:
+        kid: {{.Data.Kid}}
+        hmacEncoded: {{.Data.Key}}
+      httpChallenge:
+        entryPoint: web</pre></details>
+  <details><summary>nginx native ACME module (HTTP-01 only)</summary>
+<pre class="small">acme_issuer iridium {
+    uri {{.Data.Dir}};
+    external_account_key {{.Data.Kid}} /etc/nginx/acme/eab.key;   # file contains the HMAC key
+    ssl_trusted_certificate /usr/local/share/ca-certificates/iridium-root.crt;
+    state_path /var/cache/nginx/acme-iridium;
+    accept_terms_of_service;
+}</pre></details>
+</section>
+{{end}}

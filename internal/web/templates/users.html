@@ -1,0 +1,45 @@
+{{define "userrows"}}{{range .Users}}<tr>
+  <td><strong>{{.Username}}</strong><div class="muted small">{{.Email}}</div></td>
+  <td class="small">{{roleLabel .Role}}</td>
+  <td>{{if .TOTPEnabled}}<span class="badge ok">2FA</span>{{else}}<span class="badge warn">no 2FA</span>{{end}}</td>
+  <td><span class="badge {{statusClass .Status}}">{{.Status}}</span>{{if .MustChangePassword}} <span class="badge neutral">temp. password</span>{{end}}</td>
+  <td class="small">{{datetime .LastLogin}}</td>
+  <td class="right"><details class="menu"><summary class="btn small ghost">Manage</summary><div class="menu-body">
+    {{if ne .Role "super_admin"}}<form method="post" action="/users/{{.ID}}/role" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}"><select name="value"><option value="tenant_admin">Tenant admin</option><option value="operator">Operator</option><option value="auditor">Auditor</option></select><button class="btn small">Set role</button></form>{{end}}
+    <form method="post" action="/users/{{.ID}}/reset-password" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input name="value" placeholder="temporary password (12+)" minlength="12" autocomplete="off"><button class="btn small">Reset password</button></form>
+    <form method="post" action="/users/{{.ID}}/reset-2fa" data-confirm="Remove the second factor? The user must enrol again."><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small">Reset 2FA</button></form>
+    {{if eq .Status "active"}}<form method="post" action="/users/{{.ID}}/disable" data-confirm="Disable {{.Username}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small danger">Disable</button></form>
+    {{else}}<form method="post" action="/users/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small">Enable</button></form>{{end}}
+  </div></details></td>
+</tr>{{end}}{{end}}
+{{define "content"}}
+<div class="page-head"><h1>Users</h1></div>
+<section class="card flush">
+  <h2 class="pad">Users of {{.Tenant.Name}}</h2>
+  <table class="data"><thead><tr><th>User</th><th>Role</th><th>2FA</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+  <tbody>{{if .Data.Users}}{{template "userrows" (dict "Users" .Data.Users "CSRF" $.CSRF)}}{{else}}<tr><td colspan="6" class="muted">No users in this tenant.</td></tr>{{end}}</tbody></table>
+</section>
+{{if .Super}}
+<section class="card flush">
+  <h2 class="pad">Super admins</h2>
+  <table class="data"><thead><tr><th>User</th><th>Role</th><th>2FA</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+  <tbody>{{template "userrows" (dict "Users" .Data.Supers "CSRF" $.CSRF)}}</tbody></table>
+</section>
+{{end}}
+<section class="card">
+  <h2>New user</h2>
+  <form method="post" action="/users" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Username<input name="username" required autocomplete="off"></label>
+    <label class="field">E-mail<input name="email" type="email"></label>
+    <label class="field">Role<select name="role">
+      <option value="operator">Operator — issue and download</option>
+      <option value="tenant_admin">Tenant admin — everything in this tenant</option>
+      <option value="auditor">Auditor — read-only incl. audit log</option>
+      {{if .Super}}<option value="super_admin">Super admin — all tenants and system settings</option>{{end}}
+    </select></label>
+    <label class="field">Temporary password (12+)<input name="password" minlength="12" required autocomplete="off"></label>
+    <div class="span2"><button class="btn primary">Create user</button></div>
+  </form>
+</section>
+{{end}}

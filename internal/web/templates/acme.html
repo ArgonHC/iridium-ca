@@ -1,0 +1,56 @@
+{{define "content"}}
+<div class="page-head"><h1>ACME</h1></div>
+<p class="muted">Each ACME directory issues from one CA with one profile. Clients must trust the root first, because the directory itself is served over HTTPS by Iridium.</p>
+{{range .Data.Provs}}{{$p := .P}}
+<section class="card">
+  <div class="page-head">
+    <div><h2>{{$p.Name}} {{if $p.Enabled}}<span class="badge ok">enabled</span>{{else}}<span class="badge bad">disabled</span>{{end}}</h2>
+      <div class="copybox"><code class="small" id="dir-{{$p.ID}}">{{.Dir}}</code><button type="button" class="btn small" data-copy="#dir-{{$p.ID}}">Copy</button></div></div>
+    <form method="post" action="/acme/provisioners/{{$p.ID}}/toggle"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small">{{if $p.Enabled}}Disable{{else}}Enable{{end}}</button></form>
+  </div>
+  <dl class="kv small">
+    <dt>Issuing CA</dt><dd>{{.CAName}}</dd><dt>Profile</dt><dd>{{$p.ProfileID}}, {{$p.ValidityDays}} days</dd>
+    <dt>Challenges</dt><dd>{{join $p.Challenges ", "}}{{if $p.AllowIP}} · IP identifiers allowed{{end}}</dd>
+    <dt>External account binding</dt><dd>{{if $p.RequireEAB}}required{{else}}<span class="warn-text">not required — any host that can answer a challenge may enrol</span>{{end}}</dd>
+    {{if $p.AllowedDomains}}<dt>Allowed domains</dt><dd>{{join $p.AllowedDomains ", "}}</dd>{{end}}
+    {{if $p.SourceCIDRs}}<dt>Source networks</dt><dd>{{join $p.SourceCIDRs ", "}}</dd>{{end}}
+  </dl>
+  <div class="grid two">
+    <div>
+      <h3 class="small">EAB keys</h3>
+      <table class="data compact"><tbody>{{range .EAB}}<tr><td class="mono tiny">{{.ID}}</td><td class="small">{{.Label}}</td><td>{{if .BoundAccount}}<span class="badge ok">bound</span>{{else}}<span class="badge neutral">unused</span>{{end}}</td>
+        <td class="right"><form method="post" action="/acme/eab/{{.ID}}/delete" data-confirm="Delete this EAB key?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Delete</button></form></td></tr>{{else}}<tr><td class="muted small">none</td></tr>{{end}}</tbody></table>
+      <form method="post" action="/acme/provisioners/{{$p.ID}}/eab" class="row">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input name="label" placeholder="label, e.g. pve01" required>
+        <input name="days" type="number" min="0" placeholder="expires in days (0 = never)"><button class="btn small primary">Create EAB key</button>
+      </form>
+    </div>
+    <div>
+      <h3 class="small">Accounts ({{len .Accounts}})</h3>
+      <table class="data compact"><tbody>{{range .Accounts}}<tr><td class="mono tiny">{{.ID}}</td><td class="small">{{join .Contact ", "}}</td><td><span class="badge {{statusClass .Status}}">{{.Status}}</span></td>
+        <td class="right">{{if eq .Status "valid"}}<form method="post" action="/acme/accounts/{{.ID}}/deactivate" data-confirm="Deactivate this account?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Deactivate</button></form>{{end}}</td></tr>{{else}}<tr><td class="muted small">none yet</td></tr>{{end}}</tbody></table>
+    </div>
+  </div>
+</section>
+{{end}}
+<section class="card">
+  <h2>New ACME directory</h2>
+  {{if not .Data.CAs}}<p class="flash bad">Create an issuing CA first.</p>{{end}}
+  <form method="post" action="/acme/provisioners" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Name<input name="name" required placeholder="Servers"></label>
+    <label class="field">Slug <span class="muted small">(part of the URL)</span><input name="slug" required pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" placeholder="servers"></label>
+    <label class="field">Issuing CA<select name="ca">{{range .Data.CAs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <label class="field">Profile<select name="profile">{{range .Data.Profiles}}<option value="{{.ID}}" {{if eq .Slug "acme-default"}}selected{{end}}>{{.Name}} · max {{.MaxDays}} days</option>{{end}}</select></label>
+    <label class="field">Validity (days)<input name="days" type="number" value="90" min="1"></label>
+    <fieldset class="field"><legend>Options</legend>
+      <label class="check"><input type="checkbox" name="eab" checked> Require External Account Binding (recommended)</label>
+      <label class="check"><input type="checkbox" name="dns01"> Offer DNS-01 (needed for wildcards)</label>
+      <label class="check"><input type="checkbox" name="ip"> Allow IP address identifiers</label>
+    </fieldset>
+    <label class="field">Restrict to domains <span class="muted small">(optional, one per line)</span><textarea name="domains" rows="2" class="mono small"></textarea></label>
+    <label class="field">Restrict client networks <span class="muted small">(optional CIDRs)</span><textarea name="cidrs" rows="2" class="mono small"></textarea></label>
+    <div class="span2"><button class="btn primary">Create directory</button></div>
+  </form>
+</section>
+{{end}}

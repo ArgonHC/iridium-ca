@@ -1,0 +1,31 @@
+{{define "content"}}
+<div class="page-head"><h1>Tenants</h1></div>
+<div class="card flush">
+<table class="data">
+  <thead><tr><th>Tenant</th><th>Root</th><th>Allowed domains</th><th class="num">Active</th><th class="num">Expiring</th><th class="num">Users</th><th>Status</th></tr></thead>
+  <tbody>{{range .Data.Rows}}<tr>
+    <td><strong>{{.T.Name}}</strong> <span class="muted small">{{.T.Slug}}</span></td>
+    <td class="small">{{.T.RootMode}}</td>
+    <td class="small">{{join .T.AllowedDomains ", "}}</td>
+    <td class="num">{{.Stats.Active}}</td><td class="num">{{.Stats.Expiring}}</td><td class="num">{{.Users}}</td>
+    <td><span class="badge {{statusClass .T.Status}}">{{.T.Status}}</span></td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+<section class="card">
+  <h2>New tenant</h2>
+  <form method="post" action="/tenants" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Name<input name="name" required></label>
+    <label class="field">Slug <span class="muted small">(used in CRL URLs; cannot change)</span><input name="slug" required pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"></label>
+    <label class="field span2">Trust model
+      <select name="root_mode">
+        <option value="dedicated">Dedicated root — independent organisation (recommended for customers)</option>
+        <option value="shared">Shared system root with name constraints — same organisation, separate environment</option>
+      </select></label>
+    <label class="field">Allowed domains <span class="muted small">(one per line)</span><textarea name="domains" rows="3" class="mono small" placeholder="lab.example.com"></textarea></label>
+    <label class="field">Allowed IP ranges <span class="muted small">(CIDR, optional)</span><textarea name="ips" rows="3" class="mono small" placeholder="10.20.0.0/16"></textarea></label>
+    <div class="span2"><button class="btn primary">Create tenant</button></div>
+  </form>
+</section>
+{{end}}

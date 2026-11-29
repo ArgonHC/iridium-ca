@@ -1,0 +1,174 @@
+package pki
+
+import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// Profile usages.
+const (
+	UsageServer       = "server"
+	UsageClient       = "client"
+	UsageServerClient = "server-client"
+)
+
+// AppleMaxServerDays is the longest TLS server validity Apple platforms accept,
+// also for private roots.
+const AppleMaxServerDays = 825
+
+// Profile is a versioned issuance policy.
+type Profile struct {
+	ID             string    `json:"id"`
+	TenantID       string    `json:"tenant_id,omitempty"`
+	Slug           string    `json:"slug"`
+	Version        int       `json:"version"`
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	Usage          string    `json:"usage"`
+	KeyTypes       []string  `json:"key_types"`
+	DefaultKeyType string    `json:"default_key_type"`
+	DefaultDays    int       `json:"default_days"`
+	MaxDays        int       `json:"max_days"`
+	AllowWildcard  bool      `json:"allow_wildcard"`
+	AllowIP        bool      `json:"allow_ip"`
+	AllowEmail     bool      `json:"allow_email"`
+	AllowURI       bool      `json:"allow_uri"`
+	ForcePKCS12    bool      `json:"force_pkcs12"`
+	ACME           bool      `json:"acme"`
+	Builtin        bool      `json:"builtin"`
+	Status         string    `json:"status"`
+	Created        time.Time `json:"created"`
+}
+
+// Ref returns "slug@version".
+func (p Profile) Ref() string { return fmt.Sprintf("%s@%d", p.Slug, p.Version) }
+
+// ServerAuth reports whether the profile issues TLS server certificates.
+func (p Profile) ServerAuth() bool { return p.Usage == UsageServer || p.Usage == UsageServerClient }
+
+// EKUs returns the extended key usages.
+func (p Profile) EKUs() []x509.ExtKeyUsage {
+	switch p.Usage {
+	case UsageServer:
+		return []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	case UsageClient:
+		return []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	default:
+		return []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+	}
+}
+
+// KeyUsage returns key usage bits suited to the subject key.
+func (p Profile) KeyUsage(pub crypto.PublicKey) x509.KeyUsage {
+	ku := x509.KeyUsageDigitalSignature
+	if _, isRSA := pub.(*rsa.PublicKey); isRSA && p.ServerAuth() {
+		ku |= x509.KeyUsageKeyEncipherment
+	}
+	return ku
+}
+
+// Validate checks internal consistency.
+func (p Profile) Validate() error {
+	if p.Slug == "" || p.Name == "" {
+		return errors.New("profile needs a slug and a name")
+	}
+	if p.Usage != UsageServer && p.Usage != UsageClient && p.Usage != UsageServerClient {
+		return errors.New("profile usage must be server, client or server-client")
+	}
+	if len(p.KeyTypes) == 0 {
+		return errors.New("profile needs at least one key type")
+	}
+	for _, kt := range p.KeyTypes {
+		if !slices.Contains(AllKeyTypes, kt) {
+			return fmt.Errorf("unknown key type %q", kt)
+		}
+		if kt == KeyEd25519 && p.ServerAuth() {
+			return errors.New("Ed25519 is not accepted by browsers for TLS server certificates; allow it only in client profiles")
+		}
+	}
+	if !slices.Contains(p.KeyTypes, p.DefaultKeyType) {
+		return errors.New("default key type must be one of the allowed key types")
+	}
+	if p.DefaultDays < 1 || p.MaxDays < p.DefaultDays {
+		return errors.New("validity: need 1 <= default days <= max days")
+	}
+	if p.ServerAuth() && p.MaxDays > AppleMaxServerDays {
+		return fmt.Errorf("TLS server certificates may not exceed %d days (Apple platform requirement)", AppleMaxServerDays)
+	}
+	if p.MaxDays > 3650 {
+		return errors.New("maximum validity is 3650 days")
+	}
+	return nil
+}
+
+// BuiltinProfiles returns the read-only default profiles.
+func BuiltinProfiles() []Profile {
+	ts := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	srvKeys := []string{KeyECP256, KeyECP384, KeyRSA2048, KeyRSA3072, KeyRSA4096}
+	mk := func(slug, name, desc, usage string, keys []string, def string, d, max int) Profile {
+		return Profile{ID: "builtin:" + slug, Slug: slug, Version: 1, Name: name, Description: desc, Usage: usage,
+			KeyTypes: keys, DefaultKeyType: def, DefaultDays: d, MaxDays: max, Builtin: true, Status: "active", Created: ts}
+	}
+	server := mk("tls-server", "TLS server", "Web servers, reverse proxies and self-hosted apps", UsageServer, srvKeys, KeyECP256, 397, 825)
+	server.AllowWildcard, server.AllowIP = true, true
+	sc := mk("tls-server-client", "TLS server and client", "Services that are both server and client, e.g. database replication", UsageServerClient, srvKeys, KeyECP256, 397, 825)
+	sc.AllowIP = true
+	client := mk("tls-client", "TLS client (mTLS)", "Client authentication, e.g. MariaDB/MySQL users or mTLS APIs", UsageClient,
+		[]string{KeyECP256, KeyECP384, KeyRSA2048, KeyRSA3072, KeyRSA4096, KeyEd25519}, KeyECP256, 365, 730)
+	client.AllowEmail, client.AllowURI = true, true
+	p12 := mk("pkcs12-server", "TLS server with PKCS#12", "Applications that require a PKCS#12 bundle, e.g. Plex", UsageServer,
+		[]string{KeyRSA2048, KeyECP256}, KeyRSA2048, 397, 825)
+	p12.ForcePKCS12, p12.AllowIP = true, true
+	acme := mk("acme-default", "ACME default", "Used by ACME provisioners: short-lived TLS server certificates", UsageServer, srvKeys, KeyECP256, 90, 397)
+	acme.AllowWildcard, acme.AllowIP, acme.ACME = true, true, true
+	return []Profile{server, sc, client, p12, acme}
+}
+
+// Preset is a UI shortcut for a target application.
+type Preset struct {
+	ID      string
+	Name    string
+	Profile string
+	KeyType string
+	Format  string
+	Notes   string
+	Snippet string
+}
+
+// Presets lists the application presets.
+var Presets = []Preset{
+	{"generic", "Generic TLS server", "tls-server", KeyECP256, "pem-zip", "PEM certificate, full chain and key.", ""},
+	{"nginx", "Nginx", "tls-server", KeyECP256, "pem-zip", "Use fullchain.pem as ssl_certificate. ACME: certbot, acme.sh or nginx's native ACME module.",
+		"ssl_certificate     /etc/nginx/tls/fullchain.pem;\nssl_certificate_key /etc/nginx/tls/privkey.pem;"},
+	{"apache", "Apache", "tls-server", KeyECP256, "pem-zip", "ACME: mod_md or certbot.",
+		"SSLCertificateFile    /etc/apache2/tls/fullchain.pem\nSSLCertificateKeyFile /etc/apache2/tls/privkey.pem"},
+	{"proxmox", "Proxmox VE / PBS", "tls-server", KeyECP256, "pem-zip", "Add the node FQDN and IP as SANs. Upload under Node > System > Certificates, or use ACME with a custom directory and EAB (PVE 8.2+). The node must trust the root first.",
+		"# PVE CLI alternative\npvenode cert set fullchain.pem privkey.pem --force --restart"},
+	{"nextcloud", "Nextcloud", "tls-server", KeyECP256, "pem-zip", "Usually behind a reverse proxy: issue the certificate for the proxy.", ""},
+	{"grafana", "Grafana", "tls-server", KeyECP256, "pem-zip", "grafana.ini [server]: protocol = https, cert_file, cert_key.",
+		"[server]\nprotocol = https\ncert_file = /etc/grafana/tls/fullchain.pem\ncert_key = /etc/grafana/tls/privkey.pem"},
+	{"paperless", "Paperless-ngx", "tls-server", KeyECP256, "pem-zip", "Usually behind a reverse proxy: issue the certificate for the proxy.", ""},
+	{"immich", "Immich", "tls-server", KeyECP256, "pem-zip", "Usually behind a reverse proxy: issue the certificate for the proxy.", ""},
+	{"qbittorrent", "qBittorrent Web UI", "tls-server", KeyECP256, "pem-zip", "Options > Web UI > Use HTTPS: certificate = fullchain.pem, key = privkey.pem.", ""},
+	{"bookorbit", "BookOrbit", "tls-server", KeyECP256, "pem-zip", "Treated as a generic web app; usually behind a reverse proxy.", ""},
+	{"plex", "Plex Media Server", "pkcs12-server", KeyRSA2048, "p12", "Settings > Network: custom certificate location (.p12), encryption key (the PKCS#12 password) and custom certificate domain. Many TV and streaming clients cannot add private roots.", ""},
+	{"mariadb-server", "MariaDB / MySQL server", "tls-server", KeyECP256, "pem-zip", "Use ssl_ca for the CA bundle and ssl_crl for revocation.",
+		"[mysqld]\nssl_cert = /etc/mysql/tls/fullchain.pem\nssl_key  = /etc/mysql/tls/privkey.pem\nssl_ca   = /etc/mysql/tls/ca-bundle.pem\nrequire_secure_transport = ON"},
+	{"mariadb-client", "MariaDB / MySQL client", "tls-client", KeyECP256, "pem-zip", "Set the CN to the database user; use REQUIRE SUBJECT or REQUIRE ISSUER on the account.",
+		"ALTER USER 'app'@'%' REQUIRE SUBJECT '/CN=app';"},
+}
+
+// PresetByID finds a preset.
+func PresetByID(id string) (Preset, bool) {
+	for _, p := range Presets {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Preset{}, false
+}

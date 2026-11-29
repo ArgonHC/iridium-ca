@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="page-head"><h1>Certificates</h1>{{if .Can "issue"}}<a class="btn primary" href="/issue">Issue certificate</a>{{end}}</div>
+<form method="get" action="/certs" class="filters card">
+  <input type="search" name="q" value="{{.Data.F.Query}}" placeholder="Search CN, SAN, serial, requester" aria-label="Search">
+  <select name="status" aria-label="Status">
+    <option value="">All statuses</option>
+    <option value="active" {{if eq .Data.F.Status "active"}}selected{{end}}>Active</option>
+    <option value="expiring" {{if eq .Data.F.Status "expiring"}}selected{{end}}>Expiring ≤ 30 days</option>
+    <option value="expired" {{if eq .Data.F.Status "expired"}}selected{{end}}>Expired</option>
+    <option value="revoked" {{if eq .Data.F.Status "revoked"}}selected{{end}}>Revoked</option>
+  </select>
+  <select name="ca" aria-label="Issuing CA"><option value="">All CAs</option>{{range .Data.CAs}}<option value="{{.ID}}" {{if eq .ID $.Data.F.IssuerID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <select name="profile" aria-label="Profile"><option value="">All profiles</option>{{range .Data.Profiles}}<option value="{{.Slug}}" {{if eq .Slug $.Data.F.Profile}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <button class="btn">Filter</button>
+  {{if or .Data.F.Query .Data.F.Status .Data.F.IssuerID .Data.F.Profile}}<a class="btn ghost" href="/certs">Reset</a>{{end}}
+</form>
+<div class="card flush">
+<table class="data">
+  <thead><tr>
+    <th><a href="{{.Data.SortCN}}">Common name</a></th><th>SANs</th><th>Issuing CA</th><th>Profile</th>
+    <th><a href="{{.Data.SortIssued}}">Issued</a></th><th><a href="{{.Data.SortExpiry}}">Expires</a></th><th>Status</th><th class="right">Actions</th>
+  </tr></thead>
+  <tbody>
+  {{range .Data.List}}{{$st := .DisplayStatus $.Data.Now}}
+    <tr>
+      <td><a href="/certs/{{.ID}}">{{.CommonName}}</a><div class="muted tiny mono">{{.SerialHex}}</div></td>
+      <td class="small">{{join (slice .SANs 3) ", "}}{{if gt (len .SANs) 3}} …{{end}}</td>
+      <td class="small">{{index $.Data.CANames .IssuerID}}</td>
+      <td class="small">{{.ProfileRef}}</td>
+      <td class="nowrap small">{{date .Created}}</td>
+      <td class="nowrap small">{{date .NotAfter}}{{if eq $st "active"}}<div class="muted tiny">{{daysLeft .NotAfter}} days</div>{{end}}</td>
+      <td><span class="badge {{statusClass $st}}">{{$st}}</span>{{if eq .Source "acme"}} <span class="badge neutral">ACME</span>{{end}}</td>
+      <td class="right nowrap"><a class="btn small" href="/certs/{{.ID}}/download?format=fullchain">Full chain</a> <a class="btn small ghost" href="/certs/{{.ID}}">Open</a></td>
+    </tr>
+  {{else}}<tr><td colspan="8" class="muted">No certificates match.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<div class="pager">
+  <span class="muted small">{{if .Data.Total}}{{.Data.From}}–{{.Data.To}} of {{.Data.Total}}{{else}}0 results{{end}}</span>
+  {{with .Data.Prev}}<a class="btn small" href="{{.}}">Previous</a>{{end}}
+  {{with .Data.Next}}<a class="btn small" href="{{.}}">Next</a>{{end}}
+</div>
+{{end}}

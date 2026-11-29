@@ -1,0 +1,46 @@
+{{define "content"}}
+<div class="page-head"><h1>Certificate profiles</h1></div>
+<div class="card flush">
+<table class="data">
+  <thead><tr><th>Profile</th><th>Usage</th><th>Keys</th><th>Validity</th><th>Names</th><th class="right">Actions</th></tr></thead>
+  <tbody>{{range .Data.Profiles}}<tr>
+    <td><strong>{{.Name}}</strong> <span class="muted small">{{.Ref}}</span>{{if .Builtin}} <span class="badge neutral">built-in</span>{{end}}<div class="muted small">{{.Description}}</div></td>
+    <td class="small">{{.Usage}}</td>
+    <td class="small">{{range $i, $k := .KeyTypes}}{{if $i}}, {{end}}{{keyLabel $k}}{{end}}</td>
+    <td class="small">{{.DefaultDays}} / max {{.MaxDays}} days</td>
+    <td class="small">{{if .AllowWildcard}}wildcard {{end}}{{if .AllowIP}}IP {{end}}{{if .AllowEmail}}e-mail {{end}}{{if .AllowURI}}URI {{end}}{{if .ForcePKCS12}}· PKCS#12 only{{end}}</td>
+    <td class="right nowrap">{{if $.Can "policy"}}<a class="btn small ghost" href="/profiles?from={{.ID}}">{{if .Builtin}}Clone{{else}}Edit{{end}}</a>
+      {{if not .Builtin}}<form method="post" action="/profiles/{{.Slug}}/disable" class="inline" data-confirm="Disable {{.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Disable</button></form>{{end}}{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+{{if .Can "policy"}}
+{{$e := .Data.Edit}}
+<section class="card">
+  <h2>{{if $e.Slug}}Save "{{$e.Name}}" as a new version{{else}}New profile{{end}}</h2>
+  <form method="post" action="/profiles" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Slug<input name="slug" value="{{$e.Slug}}" required pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"></label>
+    <label class="field">Name<input name="name" value="{{$e.Name}}" required></label>
+    <label class="field span2">Description<input name="description" value="{{$e.Description}}"></label>
+    <label class="field">Usage<select name="usage">
+      <option value="server" {{if eq $e.Usage "server"}}selected{{end}}>TLS server</option>
+      <option value="client" {{if eq $e.Usage "client"}}selected{{end}}>TLS client (mTLS)</option>
+      <option value="server-client" {{if eq $e.Usage "server-client"}}selected{{end}}>Server and client</option></select></label>
+    <label class="field">Default key<select name="default_key">{{range .Data.KeyTypes}}<option value="{{.}}" {{if eq . $e.DefaultKeyType}}selected{{end}}>{{keyLabel .}}</option>{{end}}</select></label>
+    <fieldset class="field span2"><legend>Allowed keys</legend>{{range $k := .Data.KeyTypes}}<label class="check inline"><input type="checkbox" name="keytypes" value="{{$k}}" {{range $e.KeyTypes}}{{if eq . $k}}checked{{end}}{{end}}> {{keyLabel $k}}</label>{{end}}
+      <span class="muted small">Ed25519 is only accepted for client profiles (browsers do not support it for TLS servers).</span></fieldset>
+    <label class="field">Default validity (days)<input type="number" name="default_days" value="{{$e.DefaultDays}}" min="1"></label>
+    <label class="field">Maximum validity (days)<input type="number" name="max_days" value="{{$e.MaxDays}}" min="1"><span class="muted small">TLS server profiles: at most 825 (Apple requirement).</span></label>
+    <fieldset class="field span2"><legend>Names and output</legend>
+      <label class="check inline"><input type="checkbox" name="wildcard" {{if $e.AllowWildcard}}checked{{end}}> Wildcards</label>
+      <label class="check inline"><input type="checkbox" name="ip" {{if $e.AllowIP}}checked{{end}}> IP addresses</label>
+      <label class="check inline"><input type="checkbox" name="email" {{if $e.AllowEmail}}checked{{end}}> E-mail</label>
+      <label class="check inline"><input type="checkbox" name="uri" {{if $e.AllowURI}}checked{{end}}> URIs</label>
+      <label class="check inline"><input type="checkbox" name="p12" {{if $e.ForcePKCS12}}checked{{end}}> Force PKCS#12 output</label>
+    </fieldset>
+    <div class="span2"><button class="btn primary">Save profile</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

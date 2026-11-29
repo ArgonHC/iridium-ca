@@ -1,0 +1,10 @@
+{{define "content"}}
+<form method="post" action="/reauth" class="card narrow">
+  <h1>Confirm it's you</h1>
+  <p class="muted">This action is security-sensitive. Enter your password; you will not be asked again for five minutes.</p>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="next" value="{{.Data.Next}}">
+  <label class="field">Password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+  <button class="btn primary wide">Confirm</button>
+</form>
+{{end}}

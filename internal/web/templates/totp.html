@@ -1,0 +1,20 @@
+{{define "content"}}
+<div class="card narrow">
+  <h1>Set up two-factor authentication</h1>
+  {{if .Data.Required}}<p>Two-factor authentication is required for your account.</p>{{end}}
+  {{if .Data.Enabled}}<p class="flash warn">Two-factor authentication is already active. Completing this replaces your authenticator and recovery codes.</p>{{end}}
+  <ol class="steps">
+    <li>Open your authenticator app (e.g. Aegis, 2FAS, Google Authenticator, KeePassXC) and add an account manually.</li>
+    <li>Enter this secret key (time-based, 6 digits, 30 seconds):
+      <div class="copybox"><code id="totp-secret">{{.Data.Secret}}</code><button type="button" class="btn small" data-copy="#totp-secret">Copy</button></div>
+      <details><summary class="muted small">Setup URI (for apps that accept otpauth links)</summary><code class="wrap" id="totp-uri">{{.Data.URI}}</code> <button type="button" class="btn small" data-copy="#totp-uri">Copy</button></details>
+    </li>
+    <li>Enter the current code to confirm.</li>
+  </ol>
+  <form method="post" action="/account/totp">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Code<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required autofocus></label>
+    <button class="btn primary wide">Activate</button>
+  </form>
+</div>
+{{end}}

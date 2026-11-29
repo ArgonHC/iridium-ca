@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$s := .Data.S}}
+<div class="page-head"><h1>System settings</h1></div>
+<div class="grid two">
+<section class="card">
+  <h2>Key protection</h2>
+  <p>{{if .Sealed}}<span class="badge bad">sealed</span> <a href="/unseal">Unseal</a>{{else}}<span class="badge ok">unsealed</span> since {{datetime .Data.UnsealedAt}}{{end}}</p>
+  <table class="data compact"><thead><tr><th>Key slot</th><th>Kind</th><th>Created</th></tr></thead><tbody>
+    {{range .Data.Slots}}<tr><td>{{.Label}}</td><td>{{.Kind}}</td><td class="small">{{date .Created}}</td></tr>{{end}}
+  </tbody></table>
+  {{if not .Sealed}}<form method="post" action="/seal" data-confirm="Seal now?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Seal now</button></form>{{end}}
+  <details><summary>Change unseal passphrase</summary>
+  <form method="post" action="/settings/passphrase" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Current passphrase <span class="muted small">(or the recovery key if the passphrase is lost)</span><input type="password" name="old" required autocomplete="off"></label>
+    <label class="field">New passphrase (16+)<input type="password" name="new" minlength="16" required autocomplete="off"></label>
+    <label class="field">Repeat new passphrase<input type="password" name="confirm" minlength="16" required autocomplete="off"></label>
+    <button class="btn">Change passphrase</button>
+  </form></details>
+</section>
+<section class="card">
+  <h2>Endpoints</h2>
+  <dl class="kv">
+    <dt>PKI host</dt><dd>{{.Data.Cfg.PKIHost}}</dd>
+    <dt>Admin UI</dt><dd class="mono small">{{.Data.Cfg.AdminBaseURL}}</dd>
+    <dt>ACME</dt><dd class="mono small">{{.Data.Cfg.ACMEBaseURL}}</dd>
+    <dt>Repository</dt><dd class="mono small">{{.Data.Cfg.RepoBaseURL}}</dd>
+    <dt>Backups</dt><dd class="mono small">{{.Data.Cfg.BackupDir}} (daily at {{.Data.Cfg.BackupHour}}:00, keep {{.Data.Cfg.BackupKeep}})</dd>
+  </dl>
+  <p class="muted small">These come from /etc/iridium/iridium.toml. URLs are embedded in issued certificates: do not change the PKI host after issuing.</p>
+</section>
+</div>
+<form method="post" action="/settings" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <h2 class="span2">E-mail (SMTP relay)</h2>
+  <label class="field">Host<input name="smtp_host" value="{{$s.SMTPHost}}" placeholder="smtp.example.com"></label>
+  <label class="field">Port<input name="smtp_port" type="number" value="{{$s.SMTPPort}}"></label>
+  <label class="field">Username<input name="smtp_user" value="{{$s.SMTPUser}}" autocomplete="off"></label>
+  <label class="field">Password <span class="muted small">(empty = keep)</span><input name="smtp_password" type="password" autocomplete="new-password"></label>
+  <label class="field">From address<input name="smtp_from" value="{{$s.SMTPFrom}}" placeholder="iridium@example.com"></label>
+  <label class="field">Transport security<select name="smtp_tls">
+    <option value="starttls" {{if eq $s.SMTPTLS "starttls"}}selected{{end}}>STARTTLS (required)</option>
+    <option value="implicit" {{if eq $s.SMTPTLS "implicit"}}selected{{end}}>Implicit TLS (port 465)</option>
+    <option value="none" {{if eq $s.SMTPTLS "none"}}selected{{end}}>None (insecure, trusted local relay only)</option></select></label>
+  <h2 class="span2">Webhook destinations</h2>
+  <label class="field span2">Allowed hosts <span class="muted small">(one per line, e.g. ntfy.example.com, hooks.slack.com, discord.com, *.example.com). Tenant webhooks may only target these hosts.</span>
+    <textarea name="webhook_allowlist" rows="4" class="mono small">{{range $s.WebhookAllowlist}}{{.}}
+{{end}}</textarea></label>
+  <div class="span2"><button class="btn primary">Save settings</button></div>
+</form>
+{{end}}

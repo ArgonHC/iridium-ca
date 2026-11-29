@@ -1,0 +1,80 @@
+{{define "content"}}
+<div class="page-head"><h1>Certificate authorities</h1></div>
+<div class="card flush">
+<table class="data">
+  <thead><tr><th>Name</th><th>Type</th><th>Key</th><th>Valid until</th><th>Status</th></tr></thead>
+  <tbody>
+  {{range .Data.CAs}}<tr>
+    <td><a href="/cas/{{.ID}}">{{.Name}}</a><div class="muted tiny">{{.SubjectDN}}</div></td>
+    <td>{{.Kind}}{{if .IssuesLeaves}} (single-tier){{end}}<div class="muted tiny">{{.Mode}}</div></td>
+    <td class="small">{{keyLabel .KeyAlgorithm}}</td>
+    <td class="small">{{date .NotAfter}}</td>
+    <td><span class="badge {{statusClass .Status}}">{{.Status}}</span></td>
+  </tr>{{else}}<tr><td colspan="5" class="muted">No CA in this tenant yet.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .Can "cas"}}
+<h2>Add a CA</h2>
+<div class="grid two">
+  {{if .Data.Parents}}
+  <details class="card" open>
+    <summary><strong>Issuing CA under an online root</strong></summary>
+    <form method="post" action="/cas/intermediate" class="form-grid">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Parent<select name="parent">{{range .Data.Parents}}{{if eq .Mode "online"}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+      <label class="field">Display name<input name="name" required placeholder="Issuing CA 1"></label>
+      <label class="field">Common name<input name="cn" required placeholder="Example Issuing CA 1"></label>
+      <label class="field">Organisation<input name="org"></label>
+      <label class="field">Key<select name="keytype">{{range .Data.KeyTypes}}<option value="{{.}}">{{keyLabel .}}</option>{{end}}</select></label>
+      <label class="field">Validity (years)<input name="years" type="number" value="5" min="1" max="10"></label>
+      <label class="field span2">Root passphrase <span class="muted small">(root keys are unlocked only for this operation)</span><input type="password" name="rootpass" autocomplete="off"></label>
+      {{if and (eq .Data.Tenant.RootMode "shared") (ne .Data.Tenant.ID "system")}}<p class="span2 small muted">This tenant shares the system root: the CA gets name constraints for {{join .Data.Tenant.AllowedDomains ", "}}.</p>{{end}}
+      <div class="span2"><button class="btn primary">Create issuing CA</button></div>
+    </form>
+  </details>
+  <details class="card">
+    <summary><strong>Issuing CA for an offline root (CSR)</strong></summary>
+    <form method="post" action="/cas/pending" class="form-grid">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Parent (offline root)<select name="parent">{{range .Data.Parents}}{{if eq .Mode "offline"}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+      <label class="field">Display name<input name="name" required></label>
+      <label class="field">Common name<input name="cn" required></label>
+      <label class="field">Organisation<input name="org"></label>
+      <label class="field">Key<select name="keytype">{{range .Data.KeyTypes}}<option value="{{.}}">{{keyLabel .}}</option>{{end}}</select></label>
+      <div class="span2"><button class="btn">Create key and CSR</button></div>
+    </form>
+  </details>
+  {{end}}
+  {{if or (ne .Data.Tenant.RootMode "shared") (eq .Data.Tenant.ID "system")}}
+  <details class="card">
+    <summary><strong>Online root CA</strong></summary>
+    <form method="post" action="/cas/root" class="form-grid">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Display name<input name="name" required placeholder="Root R1"></label>
+      <label class="field">Common name<input name="cn" required placeholder="Example Root CA R1"></label>
+      <label class="field">Organisation<input name="org"></label>
+      <label class="field">Country (2 letters)<input name="country" maxlength="2"></label>
+      <label class="field">Key<select name="keytype">{{range .Data.KeyTypes}}<option value="{{.}}">{{keyLabel .}}</option>{{end}}</select></label>
+      <label class="field">Validity (years)<input name="years" type="number" value="20" min="1" max="30"></label>
+      <label class="field">Root passphrase (16+ characters)<input type="password" name="rootpass" minlength="16" autocomplete="new-password"></label>
+      <label class="field">Repeat root passphrase<input type="password" name="rootpass2" minlength="16" autocomplete="new-password"></label>
+      <label class="check span2"><input type="checkbox" name="single"> Single-tier: the root issues end-entity certificates itself (lab use only; no root passphrase)</label>
+      <div class="span2"><button class="btn">Create root CA</button></div>
+    </form>
+  </details>
+  <details class="card">
+    <summary><strong>Import an offline root certificate</strong></summary>
+    <form method="post" action="/cas/import-root" enctype="multipart/form-data" class="form-grid">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Display name<input name="name" required></label>
+      <label class="field">Slug <span class="muted small">(must match --slug of "iridium offline init")</span><input name="slug" pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"></label>
+      <label class="field span2">root.crt<input type="file" name="file" accept=".crt,.pem,.cer"></label>
+      <label class="field span2">… or paste PEM<textarea name="pem" rows="4" class="mono small"></textarea></label>
+      <div class="span2"><button class="btn">Import root</button></div>
+    </form>
+  </details>
+  {{end}}
+</div>
+{{end}}
+{{end}}

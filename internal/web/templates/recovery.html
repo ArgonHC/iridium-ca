@@ -1,0 +1,10 @@
+{{define "content"}}
+<div class="card narrow">
+  <h1>Save your recovery codes</h1>
+  <p>Two-factor authentication is active. Each code below works once if you lose your authenticator. They are shown <strong>only now</strong>.</p>
+  <pre class="codes" id="codes">{{range .Data.Codes}}{{.}}
+{{end}}</pre>
+  <p><button type="button" class="btn" data-copy="#codes">Copy codes</button></p>
+  <a class="btn primary wide" href="/">I have stored them safely</a>
+</div>
+{{end}}

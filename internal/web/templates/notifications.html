@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="page-head"><h1>Notifications</h1></div>
+{{if not .Data.SMTP}}<p class="flash warn small">SMTP is not configured yet (System settings), so e-mail channels cannot send.</p>{{end}}
+<div class="grid two">
+<section class="card">
+  <h2>Channels</h2>
+  <table class="data compact"><tbody>{{range .Data.Channels}}<tr>
+    <td><strong>{{.Name}}</strong><div class="muted tiny">{{.Kind}}{{if .Preset}} · {{.Preset}}{{end}} · {{.Target}}</div>{{with .LastError}}<div class="tiny warn-text">last error: {{.}}</div>{{end}}</td>
+    <td class="small">{{if not .LastSent.IsZero}}sent {{datetime .LastSent}}{{end}}</td>
+    <td class="right nowrap"><form method="post" action="/notifications/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small">Test</button></form>
+      <form method="post" action="/notifications/channels/{{.ID}}/delete" class="inline" data-confirm="Delete channel {{.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Delete</button></form></td>
+  </tr>{{else}}<tr><td class="muted">No channels yet.</td></tr>{{end}}</tbody></table>
+  <details><summary>Add channel</summary>
+  <form method="post" action="/notifications/channels" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Name<input name="name" required></label>
+    <label class="field">Type<select name="kind"><option value="webhook">Webhook</option><option value="email">E-mail</option></select></label>
+    <label class="field">Webhook format<select name="preset">{{range .Data.Presets}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+    <label class="field">Target <span class="muted small">(webhook URL, or comma-separated e-mail addresses)</span><input name="target" required></label>
+    <label class="field">Secret <span class="muted small">(ntfy/Gotify token, or HMAC secret for generic webhooks; optional)</span><input name="secret" type="password" autocomplete="off"></label>
+    <p class="muted small">Webhook hosts must be on the allowlist: {{if .Data.Allow}}{{join .Data.Allow ", "}}{{else}}empty — a super admin adds hosts under System settings{{end}}.</p>
+    <button class="btn primary">Add channel</button>
+  </form></details>
+</section>
+<section class="card">
+  <h2>Rules</h2>
+  <table class="data compact"><tbody>{{range .Data.Rules}}<tr>
+    <td><strong>{{.Name}}</strong><div class="muted tiny">{{.Event}} · thresholds {{range $i, $t := .Thresholds}}{{if $i}}/{{end}}{{$t}}{{end}} days</div>
+      <div class="tiny">{{range .ChannelIDs}}{{index $.Data.Names .}} {{end}}</div></td>
+    <td class="right"><form method="post" action="/notifications/rules/{{.ID}}/delete" data-confirm="Delete rule?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Delete</button></form></td>
+  </tr>{{else}}<tr><td class="muted">No rules yet.</td></tr>{{end}}</tbody></table>
+  <details><summary>Add rule</summary>
+  <form method="post" action="/notifications/rules" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Name<input name="name" placeholder="Expiry warnings"></label>
+    <label class="field">Event<select name="event">{{range .Data.Events}}{{if or (ne .ID "sealed") $.Data.System}}<option value="{{.ID}}">{{.Label}}</option>{{end}}{{end}}</select></label>
+    <label class="field">Thresholds in days <span class="muted small">(e.g. 30, 14, 7, 1)</span><input name="thresholds" value="30, 14, 7, 1"></label>
+    <fieldset class="field"><legend>Channels</legend>{{range .Data.Channels}}<label class="check"><input type="checkbox" name="channels" value="{{.ID}}"> {{.Name}}</label>{{end}}</fieldset>
+    <button class="btn primary">Add rule</button>
+  </form></details>
+  <p class="muted small">Renewed certificates (a newer certificate with the same names exists) are skipped, so ACME-managed hosts only alert when renewal fails.</p>
+</section>
+</div>
+{{end}}

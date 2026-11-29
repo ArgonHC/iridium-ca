@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="page-head"><h1>Audit log</h1>
+  <div class="btn-row">
+    <form method="post" action="/audit/verify" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Verify hash chain</button></form>
+    <a class="btn" href="/audit/export{{if .Data.All}}?all=1{{end}}">Export JSONL</a>
+  </div>
+</div>
+<form method="get" action="/audit" class="filters card">
+  <input type="search" name="q" value="{{.Data.Q}}" placeholder="Filter by action, user, target or outcome" aria-label="Filter">
+  {{if .Super}}<label class="check inline"><input type="checkbox" name="all" value="1" {{if .Data.All}}checked{{end}}> All tenants</label>{{end}}
+  <button class="btn">Filter</button>
+</form>
+<div class="card flush">
+<table class="data compact">
+  <thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Outcome</th><th>Details</th></tr></thead>
+  <tbody>{{range .Data.List}}<tr>
+    <td class="muted small">{{.Seq}}</td>
+    <td class="nowrap small">{{datetime .Time}}</td>
+    <td class="small">{{.ActorName}}<div class="muted tiny">{{.ActorType}} {{.IP}}</div></td>
+    <td><code class="small">{{.Action}}</code></td>
+    <td class="small mono">{{.TargetType}} {{if .TargetID}}<span class="tiny">{{.TargetID}}</span>{{end}}</td>
+    <td><span class="badge {{statusClass .Outcome}}">{{.Outcome}}</span></td>
+    <td class="small">{{range $k, $v := .Details}}<div><span class="muted">{{$k}}:</span> {{$v}}</div>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="muted">No entries.</td></tr>{{end}}</tbody>
+</table>
+</div>
+<div class="pager"><span class="muted small">{{.Data.Total}} entries</span>{{with .Data.Prev}}<a class="btn small" href="{{.}}">Newer</a>{{end}}{{with .Data.Next}}<a class="btn small" href="{{.}}">Older</a>{{end}}</div>
+{{end}}
