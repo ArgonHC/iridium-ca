@@ -43,7 +43,14 @@ var Events = []struct{ ID, Label string }{
 	{"ca_expiry", "CA certificates expiring"},
 	{"crl_stale", "CRLs close to their next update (offline roots, passphrase-protected roots)"},
 	{"sealed", "Iridium is sealed (system tenant only)"},
+	{"security", "Security events: failed logins, unseal failures, new super admins, issuance outside ACME"},
+	{"endpoint", "Monitored endpoints with problems (outdated, expiring, foreign, unreachable)"},
+	{"backup", "Backups missing or remote copies failing (system tenant only)"},
+	{"audit_checkpoint", "Signed audit checkpoints, for off-host tamper evidence (system tenant only)"},
 }
+
+// systemOnly lists events available only in the system tenant.
+var systemOnly = map[string]bool{"sealed": true, "backup": true, "audit_checkpoint": true}
 
 // Channel is a notification target.
 type Channel struct {
@@ -83,7 +90,18 @@ type Service struct {
 	HTTP *http.Client
 	// started is used for the "sealed" event (once per process start).
 	started time.Time
+	// Monitor provides endpoint results for the "endpoint" event (optional).
+	Monitor EndpointSource
+	// BackupDir is checked by the "backup" event.
+	BackupDir string
 }
+
+// EndpointSource is implemented by monitor.Service.
+type EndpointSource interface {
+	ProblemLines(tenantID string) (lines, keys []string)
+}
+
+var thresholdEvent = map[string]bool{"cert_expiry": true, "ca_expiry": true, "crl_stale": true}
 
 // New creates the service.
 func New(c *core.Core, log *slog.Logger) *Service {
@@ -197,8 +215,8 @@ func (s *Service) SaveRule(a core.Actor, r Rule) (Rule, error) {
 	if !valid {
 		return r, errors.New("unknown event")
 	}
-	if r.Event == "sealed" && r.TenantID != core.SystemTenantID {
-		return r, errors.New("the sealed event is only available in the system tenant")
+	if systemOnly[r.Event] && r.TenantID != core.SystemTenantID {
+		return r, errors.New("this event is only available in the system tenant")
 	}
 	if len(r.ChannelIDs) == 0 {
 		return r, errors.New("choose at least one channel")
@@ -211,7 +229,7 @@ func (s *Service) SaveRule(a core.Actor, r Rule) (Rule, error) {
 			return r, errors.New("unknown channel")
 		}
 	}
-	if len(r.Thresholds) == 0 {
+	if len(r.Thresholds) == 0 || !thresholdEvent[r.Event] {
 		r.Thresholds = []int{30, 14, 7, 1}
 		if r.Event == "ca_expiry" {
 			r.Thresholds = []int{365, 180, 90, 30}
@@ -430,6 +448,39 @@ func (s *Service) evaluate(t core.Tenant, r Rule, now time.Time) ([]string, []st
 			keys = append(keys, key)
 			urgent = urgent || days <= 7
 		}
+	case "security":
+		l, k, u := s.securityLines(t, r, allSent)
+		lines, keys, urgent = append(lines, l...), append(keys, k...), urgent || u
+	case "endpoint":
+		if s.Monitor != nil {
+			l, k := s.Monitor.ProblemLines(t.ID)
+			for i := range l {
+				if !allSent(k[i]) {
+					lines, keys = append(lines, l[i]), append(keys, k[i])
+				}
+			}
+		}
+	case "backup":
+		day := now.Format("2006-01-02")
+		if s.BackupDir != "" {
+			if _, at := core.LatestBackup(s.BackupDir); at.IsZero() || now.Sub(at) > 36*time.Hour {
+				if k := "backup:local:" + day; !allSent(k) {
+					lines, keys = append(lines, "No local backup in the last 36 hours ("+s.BackupDir+")."), append(keys, k)
+				}
+			}
+		}
+		if st := s.Core.Settings(); st.RemoteURL != "" {
+			rs := s.Core.RemoteBackupStatus()
+			if rs.LastSuccess.IsZero() || now.Sub(rs.LastSuccess) > 48*time.Hour {
+				msg := "The last remote backup copy is older than 48 hours."
+				if rs.LastError != "" {
+					msg += " Last error: " + rs.LastError
+				}
+				if k := "backup:remote:" + day; !allSent(k) {
+					lines, keys = append(lines, msg), append(keys, k)
+				}
+			}
+		}
 	case "sealed":
 		if !s.Core.Keys.Unsealed() && now.Sub(s.started) > 10*time.Minute {
 			key := "sealed:" + s.started.Format(time.RFC3339) + "|0"
@@ -626,4 +677,93 @@ func contains(l []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// securityLines turns new audit entries into security notifications. The
+// position in the audit log is tracked per rule.
+func (s *Service) securityLines(t core.Tenant, r Rule, allSent func(string) bool) ([]string, []string, bool) {
+	posKey := "secpos|" + r.ID
+	var pos struct{ Seq uint64 }
+	s.Core.DB.View(func(tx *store.Tx) error { tx.Get(tSent, posKey, &pos); return nil })
+	if pos.Seq == 0 {
+		// first run: start at the current head, do not replay history
+		pos.Seq = s.Core.AuditHeadSeq()
+		s.Core.DB.Update(func(tx *store.Tx) error { return tx.Put(tSent, posKey, pos) })
+		return nil, nil, false
+	}
+	entries := s.Core.AuditSince(pos.Seq, 10000)
+	if len(entries) == 0 {
+		return nil, nil, false
+	}
+	var lines, keys []string
+	urgent := false
+	failed := map[string]int{}
+	for _, e := range entries {
+		tenant, _ := e.Details["tenant"].(string)
+		mine := tenant == t.ID || (t.ID == core.SystemTenantID && tenant == "")
+		if !mine {
+			continue
+		}
+		who := e.ActorName
+		if e.IP != "" {
+			who += " from " + e.IP
+		}
+		switch {
+		case e.Action == "auth.login" && e.Outcome == "failure":
+			failed[e.ActorName]++
+		case e.Action == "system.unseal" && e.Outcome == "failure":
+			lines = append(lines, fmt.Sprintf("Failed unseal attempt by %s at %s", who, e.Time.Local().Format("2006-01-02 15:04")))
+			urgent = true
+		case e.Action == "user.create" && e.Details["role"] == core.RoleSuperAdmin:
+			lines = append(lines, fmt.Sprintf("New super admin %v created by %s", e.Details["username"], who))
+			urgent = true
+		case e.Action == "user.role":
+			lines = append(lines, fmt.Sprintf("Role of %v changed by %s", e.Details["username"], who))
+		case e.Action == "user.reset-2fa" || e.Action == "user.reset-password":
+			lines = append(lines, fmt.Sprintf("%s for %v by %s", e.Action, e.Details["username"], who))
+		case e.Action == "cert.issue" && e.Details["source"] != "acme" && e.Details["source"] != "service":
+			lines = append(lines, fmt.Sprintf("Certificate %v issued outside ACME (%v) by %s", e.Details["cn"], e.Details["source"], who))
+		case e.Action == "api_token.create":
+			lines = append(lines, fmt.Sprintf("API token %q created for %v by %s", e.Details["name"], e.Details["user"], who))
+		case e.Action == "ca.create" || e.Action == "ca.revoke" || e.Action == "ca.import_root":
+			lines = append(lines, fmt.Sprintf("CA event %s by %s", e.Action, who))
+		}
+	}
+	for user, n := range failed {
+		if n >= 5 {
+			lines = append(lines, fmt.Sprintf("%d failed logins for %q", n, user))
+			urgent = true
+		}
+	}
+	last := entries[len(entries)-1].Seq
+	key := fmt.Sprintf("sec:%d-%d", pos.Seq+1, last)
+	pos.Seq = last
+	s.Core.DB.Update(func(tx *store.Tx) error { return tx.Put(tSent, posKey, pos) })
+	if len(lines) == 0 || allSent(key) {
+		return nil, nil, false
+	}
+	for range lines {
+		keys = append(keys, key)
+	}
+	return lines, keys, urgent
+}
+
+// SendCheckpoint delivers a signed audit checkpoint to the channels of
+// "audit_checkpoint" rules in the system tenant.
+func (s *Service) SendCheckpoint(cp core.Checkpoint) {
+	for _, r := range s.Rules(core.SystemTenantID) {
+		if !r.Enabled || r.Event != "audit_checkpoint" {
+			continue
+		}
+		for _, cid := range r.ChannelIDs {
+			var ch Channel
+			var ok bool
+			s.Core.DB.View(func(tx *store.Tx) error { ok, _ = tx.Get(tChannels, cid, &ch); return nil })
+			if !ok || !ch.Enabled {
+				continue
+			}
+			err := s.send(ch, Message{Event: "audit_checkpoint", Tenant: "System", Title: "Iridium audit checkpoint", Lines: []string{cp.Text()}})
+			s.record(ch, err)
+		}
+	}
 }

@@ -1,0 +1,642 @@
+# German UI catalog: English source text<TAB>German translation.
+# Keys are matched exactly against trimmed text nodes and the attributes
+# placeholder, title, aria-label and data-confirm.
+" as a new version	" als neue Version
+(12+ characters)	(mind. 12 Zeichen)
+(CIDR, optional)	(CIDR, optional)
+(daily at	(täglich um
+(empty = disabled)	(leer = deaktiviert)
+(empty = keep)	(leer = unverändert)
+(empty = profile default)	(leer = Profilvorgabe)
+(must match --slug of "iridium offline init")	(muss --slug von „iridium offline init“ entsprechen)
+(needed for .p12; write it down — it is not stored)	(für .p12 nötig; notieren – es wird nicht gespeichert)
+(ntfy/Gotify token, or HMAC secret for generic webhooks; optional)	(ntfy-/Gotify-Token oder HMAC-Geheimnis für generische Webhooks; optional)
+(one per line)	(eine pro Zeile)
+(one per line, e.g. ntfy.example.com, hooks.slack.com, discord.com, *.example.com). Tenant webhooks may only target these hosts.	(eine pro Zeile, z. B. ntfy.example.com, hooks.slack.com, discord.com, *.example.com). Mandanten-Webhooks dürfen nur diese Hosts ansprechen.
+(one per line; DNS names and IP addresses — the first becomes the common name)	(eine pro Zeile; DNS-Namen und IP-Adressen – der erste wird zum Common Name)
+(optional CIDRs)	(optionale CIDRs)
+(optional, one per line)	(optional, eine pro Zeile)
+(optional: overrides the names in the CSR; one per line — DNS names, IP addresses)	(optional: ersetzt die Namen aus dem CSR; eine pro Zeile – DNS-Namen, IP-Adressen)
+(optional; defaults to the host)	(optional; Standard ist der Host)
+(or the recovery key if the passphrase is lost)	(oder der Recovery-Key, falls die Passphrase verloren ist)
+(part of the URL)	(Teil der URL)
+(protected by its own root passphrase, unlocked only to sign CAs and root CRLs) and an	(geschützt durch eine eigene Root-Passphrase, nur zum Signieren von CAs und Root-CRLs entsperrt) und eine
+(root keys are unlocked only for this operation)	(Root-Schlüssel werden nur für diesen Vorgang entsperrt)
+(single-tier)	(einstufig)
+(used in CRL URLs; cannot change)	(Teil der CRL-URLs; nicht änderbar)
+(webhook URL, or comma-separated e-mail addresses)	(Webhook-URL oder kommagetrennte E-Mail-Adressen)
+) and Prometheus metrics (	) und Prometheus-Metriken (
+) to the new issuing CA	) auf die neue ausstellende CA umstellen
+), a NAS WebDAV share or a Hetzner Storage Box. Backups are encrypted with your master key.	), eine WebDAV-Freigabe auf dem NAS oder eine Hetzner Storage Box. Backups sind mit deinem Master-Key verschlüsselt.
+). See docs/API.md.	). Siehe docs/API.md.
+, also serving	, zusätzlich
+, and keep a DNS record for the old name pointing here until the old certificates have expired. Current host:	ein und lass einen DNS-Eintrag für den alten Namen hierher zeigen, bis die alten Zertifikate abgelaufen sind. Aktueller Host:
+, never server certificates. Firefox, also as Flatpak (Bazzite), does not read this store: import the root in Firefox or use the policies.json installer.	, niemals Server-Zertifikate. Firefox – auch als Flatpak (Bazzite) – liest diesen Speicher nicht: Root in Firefox importieren oder den policies.json-Installer nutzen.
+0 results	0 Treffer
+2FA	2FA
+: issuance, ACME and CRL signing are paused; published CRLs are still served.	: Ausstellung, ACME und CRL-Signatur pausieren; veröffentlichte CRLs werden weiter ausgeliefert.
+:00, keep	:00 Uhr, behalte
+; IP ranges:	; IP-Bereiche:
+? All certificates it issued become untrusted for clients that check revocation.	? Alle von ihr ausgestellten Zertifikate werden für Clients ungültig, die Sperrungen prüfen.
+? This cannot be undone.	? Das lässt sich nicht rückgängig machen.
+ACME certificate: rather let the client renew it. ARI-capable clients (certbot 2.8+, lego, Caddy, Traefik) do so at their next check:	ACME-Zertifikat: besser vom Client erneuern lassen. ARI-fähige Clients (certbot 2.8+, lego, Caddy, Traefik) tun das bei ihrer nächsten Prüfung:
+ACME directory created.	ACME-Verzeichnis angelegt.
+ACME issued (30 days)	Per ACME ausgestellt (30 Tage)
+API token	API-Token
+API token “	API-Token „
+API tokens	API-Tokens
+Account	Konto
+Account deactivated.	Konto deaktiviert.
+Accounts (	Konten (
+Action	Aktion
+Actions	Aktionen
+Activate	Aktivieren
+Activate CA	CA aktivieren
+Active	Aktiv
+Active certificates that have not been renewed yet, by week of expiry.	Aktive, noch nicht erneuerte Zertifikate nach Ablaufwoche.
+Actor	Akteur
+Add a CA	CA hinzufügen
+Add and check	Hinzufügen und prüfen
+Add channel	Kanal hinzufügen
+Add endpoint	Endpunkt hinzufügen
+Add rule	Regel hinzufügen
+Admin UI	Admin-Oberfläche
+Administration	Administration
+Advanced	Erweitert
+After every daily backup Iridium uploads a copy, e.g. to Nextcloud (	Nach jedem täglichen Backup lädt Iridium eine Kopie hoch, z. B. zu Nextcloud (
+All CAs	Alle CAs
+All certificates	Alle Zertifikate
+All endpoints checked.	Alle Endpunkte geprüft.
+All profiles	Alle Profile
+All statuses	Alle Status
+All tenants	Alle Mandanten
+Allow IP address identifiers	IP-Adressen als Bezeichner erlauben
+Allowed IP ranges	Erlaubte IP-Bereiche
+Allowed domains	Erlaubte Domains
+Allowed domains in this tenant:	Erlaubte Domains in diesem Mandanten:
+Allowed hosts	Erlaubte Hosts
+Allowed keys	Erlaubte Schlüssel
+Apply	Ausführen
+Apply the action to all selected certificates?	Aktion auf alle ausgewählten Zertifikate anwenden?
+Ask a super admin to unseal it.	Bitte einen Super-Admin, es zu entsperren.
+Ask the ACME client to renew	ACME-Client um Erneuerung bitten
+Attempts are rate-limited and audited. For unattended restarts, see "Auto-unseal" in the installation guide.	Versuche sind begrenzt und werden protokolliert. Für unbeaufsichtigte Neustarts siehe „Auto-Unseal“ in der Installationsanleitung.
+Audit log	Audit-Log
+Auditor	Auditor
+Auditor — read-only incl. audit log	Auditor – nur lesen inkl. Audit-Log
+Back	Zurück
+Back to ACME	Zurück zu ACME
+Back to account	Zurück zum Konto
+Back to the dashboard	Zurück zum Dashboard
+Backups	Backups
+Browser default	Browser-Standard
+Bulk action	Sammelaktion
+CA activated.	CA aktiviert.
+CA bundle incl. root	CA-Bundle inkl. Root
+CA not found in this tenant.	CA in diesem Mandanten nicht gefunden.
+CA retired. It keeps publishing CRLs but issues no new certificates.	CA stillgelegt. Sie veröffentlicht weiter CRLs, stellt aber keine neuen Zertifikate aus.
+CA revoked; the parent CRL was updated.	CA gesperrt; die CRL der übergeordneten CA wurde aktualisiert.
+CLI (PVE and PBS ask for the EAB values because the directory requires them):	CLI (PVE und PBS fragen nach den EAB-Werten, weil das Verzeichnis sie verlangt):
+CRL URL	CRL-URL
+CRL imported and published.	CRL importiert und veröffentlicht.
+CRL next update	Nächste CRL-Aktualisierung
+CRL number	CRL-Nummer
+CRL re-signed.	CRL neu signiert.
+Certificate	Zertifikat
+Certificate (.crt)	Zertifikat (.crt)
+Certificate (PEM)	Zertifikat (PEM)
+Certificate authorities	Zertifizierungsstellen
+Certificate issued.	Zertifikat ausgestellt.
+Certificate not found in this tenant.	Zertifikat in diesem Mandanten nicht gefunden.
+Certificate not found.	Zertifikat nicht gefunden.
+Certificate profiles	Zertifikatsprofile
+Certificate revoked and CRL updated.	Zertifikat gesperrt und CRL aktualisiert.
+Certificates	Zertifikate
+Chain	Kette
+Chain:	Kette:
+Challenges	Challenges
+Change passphrase	Passphrase ändern
+Change password	Passwort ändern
+Change unseal passphrase	Unseal-Passphrase ändern
+Changing the host name at the same time: set the new	Gleichzeitig den Hostnamen ändern: Trage den neuen
+Channel saved. Use “Test” to check it.	Kanal gespeichert. Mit „Test“ prüfen.
+Channels	Kanäle
+Check all now	Alle jetzt prüfen
+Checked	Geprüft
+Checks from this server what HTTP-01 validation will see: DNS resolution and port	Prüft von diesem Server aus, was die HTTP-01-Validierung sieht: DNS-Auflösung und Port
+Choose action…	Aktion wählen…
+Choose an action.	Bitte eine Aktion wählen.
+Client configuration	Client-Konfiguration
+Clone	Klonen
+Code	Code
+Common name	Common Name
+Compare the key fingerprint:	Schlüssel-Fingerprint vergleichen:
+Confirm	Bestätigen
+Confirm it's you	Bestätige deine Identität
+Confirmed. Repeat the action now.	Bestätigt. Führe die Aktion jetzt erneut aus.
+Containers: mount the bundle and set	Container: Bundle einbinden und setzen:
+Copy	Kopieren
+Copy codes	Codes kopieren
+Copy latest backup now	Neuestes Backup jetzt kopieren
+Copy the token now.	Kopiere das Token jetzt.
+Copy these values now.	Kopiere diese Werte jetzt.
+Country (2 letters)	Land (2 Buchstaben)
+Create EAB key	EAB-Schlüssel erstellen
+Create an issuing CA first.	Lege zuerst eine ausstellende CA an.
+Create directory	Verzeichnis anlegen
+Create issuing CA	Ausstellende CA anlegen
+Create key and CSR	Schlüssel und CSR erzeugen
+Create one	Eine anlegen
+Create or activate one	Eine anlegen oder aktivieren
+Create root CA	Root-CA anlegen
+Create tenant	Mandant anlegen
+Create the new hierarchy now?	Neue Hierarchie jetzt anlegen?
+Create the two-tier hierarchy	Zweistufige Hierarchie anlegen
+Create token	Token erstellen
+Create user	Benutzer anlegen
+Created	Erstellt
+Current passphrase	Aktuelle Passphrase
+Current password	Aktuelles Passwort
+Dashboard	Dashboard
+Days	Tage
+Deactivate	Deaktivieren
+Deactivate this account?	Dieses Konto deaktivieren?
+Dedicated root — independent organisation (recommended for customers)	Eigene Root – unabhängige Organisation (empfohlen für Kunden)
+Default key	Standardschlüssel
+Default validity (days)	Standard-Laufzeit (Tage)
+Delete	Löschen
+Delete channel	Kanal löschen
+Delete rule?	Regel löschen?
+Delete this EAB key?	Diesen EAB-Schlüssel löschen?
+Deleted.	Gelöscht.
+Description	Beschreibung
+Details	Details
+Deutsch	Deutsch
+Directory URL	Verzeichnis-URL
+Disable	Deaktivieren
+Display name	Anzeigename
+Domains: distribute with a GPO (Computer Configuration › Windows Settings › Security Settings › Public Key Policies › Trusted Root Certification Authorities).	Domänen: per GPO verteilen (Computerkonfiguration › Windows-Einstellungen › Sicherheitseinstellungen › Richtlinien für öffentliche Schlüssel › Vertrauenswürdige Stammzertifizierungsstellen).
+Done.	Erledigt.
+Download	Herunterladen
+Download CRL	CRL herunterladen
+Download CSR	CSR herunterladen
+E-mail	E-Mail
+E-mail (SMTP relay)	E-Mail (SMTP-Relay)
+EAB HMAC key	EAB-HMAC-Schlüssel
+EAB credentials	EAB-Zugangsdaten
+EAB credentials for	EAB-Zugangsdaten für
+EAB key ID (kid)	EAB-Schlüssel-ID (kid)
+EAB key deleted. Accounts already bound to it keep working; deactivate them separately if needed.	EAB-Schlüssel gelöscht. Bereits gebundene Konten funktionieren weiter; deaktiviere sie bei Bedarf separat.
+EAB keys	EAB-Schlüssel
+Each ACME directory issues from one CA with one profile. Clients must trust the root first, because the directory itself is served over HTTPS by Iridium.	Jedes ACME-Verzeichnis stellt von einer CA mit einem Profil aus. Clients müssen zuerst der Root vertrauen, weil Iridium das Verzeichnis selbst per HTTPS ausliefert.
+Ed25519 is only accepted for client profiles (browsers do not support it for TLS servers).	Ed25519 ist nur für Client-Profile erlaubt (Browser unterstützen es nicht für TLS-Server).
+Edit	Bearbeiten
+Empty lists allow any name. Changing domains does not alter existing name-constrained CAs; re-issue them to apply new constraints.	Leere Listen erlauben jeden Namen. Geänderte Domains wirken nicht auf bestehende CAs mit Name Constraints; stelle sie neu aus, um die neuen Beschränkungen anzuwenden.
+Enable	Aktivieren
+Endpoint	Endpunkt
+Endpoints	Endpunkte
+English	English
+Enter the 6-digit code from your authenticator app, or one of your recovery codes.	Gib den 6-stelligen Code aus deiner Authenticator-App oder einen deiner Recovery-Codes ein.
+Enter the current code to confirm.	Gib zur Bestätigung den aktuellen Code ein.
+Error	Fehler
+Event	Ereignis
+Examples	Beispiele
+Expired	Abgelaufen
+Expires	Läuft ab
+Expiries in the next 12 weeks	Abläufe in den nächsten 12 Wochen
+Expiring	Läuft bald ab
+Expiring soon	Läuft bald ab
+Expiring ≤ 30 days	Läuft in ≤ 30 Tagen ab
+Expiry warnings	Ablaufwarnungen
+Export CSV	CSV exportieren
+Export JSONL	JSONL exportieren
+External account binding	External Account Binding
+Filter	Filtern
+Filter by action, user, target or outcome	Nach Aktion, Benutzer, Ziel oder Ergebnis filtern
+Firefox, Java, containers	Firefox, Java, Container
+Firefox: Settings › Privacy & Security › Certificates › View Certificates › Authorities › Import (tick “trust this CA to identify websites”). This is the way for the Flatpak Firefox (Bazzite). Managed native installs: put policies.json into	Firefox: Einstellungen › Datenschutz & Sicherheit › Zertifikate › Zertifikate anzeigen › Zertifizierungsstellen › Importieren (Haken bei „Dieser CA vertrauen, um Websites zu identifizieren“). So geht es beim Flatpak-Firefox (Bazzite). Verwaltete native Installationen: policies.json ablegen in
+Force PKCS#12 output	PKCS#12-Ausgabe erzwingen
+Found	Gefunden
+From a CSR (recommended)	Aus einem CSR (empfohlen)
+From address	Absenderadresse
+Full chain	Vollständige Kette
+Full chain (.pem)	Vollständige Kette (.pem)
+GUI (PVE): Datacenter › ACME › Accounts › Add › ACME Directory “Custom”, URL as above; tick External Account Binding and paste the key ID and HMAC key. Then node › System › Certificates › ACME › Add domain, choose the account, “Order Certificates Now”.	GUI (PVE): Rechenzentrum › ACME › Konten › Hinzufügen › ACME-Verzeichnis „Custom“, URL wie oben; External Account Binding aktivieren und Schlüssel-ID sowie HMAC-Schlüssel einfügen. Dann Knoten › System › Zertifikate › ACME › Domain hinzufügen, Konto wählen, „Zertifikate jetzt bestellen“.
+Generate and download	Erzeugen und herunterladen
+Generate key on the server	Schlüssel auf dem Server erzeugen
+Host	Host
+I have stored them safely	Ich habe sie sicher gespeichert
+IP addresses	IP-Adressen
+Implicit TLS (port 465)	Implizites TLS (Port 465)
+Import CRL	CRL importieren
+Import an offline root certificate	Offline-Root-Zertifikat importieren
+Import root	Root importieren
+Install the Iridium root certificate on the client first (CA page › Trust this hierarchy).	Installiere zuerst das Iridium-Root-Zertifikat auf dem Client (CA-Seite › Dieser Hierarchie vertrauen).
+Install the root	Installiere die Root
+Intermediates	Zwischenzertifikate
+Iridium connects to these services every 6 hours and compares the certificate they serve with its inventory. This finds certificates that were renewed in Iridium but never installed (e.g. on a NAS), expiring and revoked certificates, and certificates from other CAs.	Iridium verbindet sich alle 6 Stunden mit diesen Diensten und vergleicht das ausgelieferte Zertifikat mit dem Bestand. So fallen Zertifikate auf, die in Iridium erneuert, aber nie installiert wurden (z. B. auf einem NAS), ablaufende und gesperrte Zertifikate sowie Zertifikate anderer CAs.
+Iridium creates a	Iridium erstellt eine
+Iridium is	Iridium ist
+Iridium is not initialised yet. Run 'sudo iridium setup' on the server.	Iridium ist noch nicht eingerichtet. Führe 'sudo iridium setup' auf dem Server aus.
+Iridium is not initialised. Run	Iridium ist nicht eingerichtet. Führe aus:
+Iridium never stores private keys it generated; only certificate files are available here.	Iridium speichert erzeugte private Schlüssel nie; hier gibt es nur Zertifikatsdateien.
+Iridium's own TLS certificate	Iridiums eigenes TLS-Zertifikat
+Iridium's own TLS certificate was re-issued. Reload the page.	Iridiums eigenes TLS-Zertifikat wurde neu ausgestellt. Lade die Seite neu.
+Issue certificate	Zertifikat ausstellen
+Issued	Ausgestellt
+Issued from the system issuing CA for	Von der ausstellenden System-CA ausgestellt für
+Issuer	Aussteller
+Issuing CA	Ausstellende CA
+Issuing CA created and its first CRL published.	Ausstellende CA angelegt und erste CRL veröffentlicht.
+Issuing CA for an offline root (CSR)	Ausstellende CA unter einer Offline-Root (CSR)
+Issuing CA key	Schlüssel der ausstellenden CA
+Issuing CA name	Name der ausstellenden CA
+Issuing CA under an online root	Ausstellende CA unter einer Online-Root
+It is shown only once; Iridium stores only a hash.	Es wird nur einmal angezeigt; Iridium speichert nur einen Hash.
+Keep remote copies	Entfernte Kopien behalten
+Key	Schlüssel
+Key and CSR created. Download the CSR and sign it on the air-gapped host.	Schlüssel und CSR erzeugt. Lade den CSR herunter und signiere ihn auf dem Offline-Rechner.
+Key protection	Schlüsselschutz
+Key slot	Key-Slot
+Key type	Schlüsseltyp
+Keys	Schlüssel
+Kind	Art
+Label	Bezeichnung
+Language	Sprache
+Last sign-in	Letzte Anmeldung
+Manage	Verwalten
+Maximum validity (days)	Maximale Laufzeit (Tage)
+Migrate to a two-tier hierarchy	Auf eine zweistufige Hierarchie umstellen
+Migrate to two-tier	Auf zweistufig umstellen
+Monitor	Überwachen
+Name	Name
+Name constraints	Name Constraints
+Name to check (SNI)	Zu prüfender Name (SNI)
+Names	Namen
+Names and output	Namen und Ausgabe
+Network (up to /22)	Netzwerk (bis /22)
+New ACME directory	Neues ACME-Verzeichnis
+New passphrase (16+)	Neue Passphrase (mind. 16)
+New password	Neues Passwort
+New profile	Neues Profil
+New tenant	Neuer Mandant
+New user	Neuer Benutzer
+Newer	Neuer
+Next	Weiter
+Next update	Nächste Aktualisierung
+No CA in this tenant yet.	Noch keine CA in diesem Mandanten.
+No CRL published yet.	Noch keine CRL veröffentlicht.
+No TLS services found.	Keine TLS-Dienste gefunden.
+No certificates match.	Keine passenden Zertifikate.
+No channels yet.	Noch keine Kanäle.
+No endpoints yet. Add one below or scan your network.	Noch keine Endpunkte. Füge unten einen hinzu oder durchsuche dein Netzwerk.
+No entries.	Keine Einträge.
+No problems since the last restart.	Keine Probleme seit dem letzten Neustart.
+No rules yet.	Noch keine Regeln.
+No tokens.	Keine Tokens.
+No users in this tenant.	Keine Benutzer in diesem Mandanten.
+None (insecure, trusted local relay only)	Keine (unsicher, nur vertrauenswürdiges lokales Relay)
+Nothing expires in the next 30 days (renewed certificates are not counted).	In den nächsten 30 Tagen läuft nichts ab (erneuerte Zertifikate zählen nicht).
+Notifications	Benachrichtigungen
+Offer DNS-01 (needed for wildcards)	DNS-01 anbieten (nötig für Wildcards)
+Offline root imported. Upload its CRL and create a pending issuing CA next.	Offline-Root importiert. Lade als Nächstes ihre CRL hoch und lege eine ausstehende ausstellende CA an.
+Older	Älter
+Online root CA	Online-Root-CA
+Only super admins can change global settings.	Nur Super-Admins können globale Einstellungen ändern.
+Only super admins can change the unseal passphrase.	Nur Super-Admins können die Unseal-Passphrase ändern.
+Only super admins can seal Iridium.	Nur Super-Admins können Iridium versiegeln.
+Only super admins can unseal Iridium.	Nur Super-Admins können Iridium entsperren.
+Only super admins manage tenants.	Nur Super-Admins verwalten Mandanten.
+Only the root belongs in	Nur die Root gehört nach
+Open	Öffnen
+Open the audit log	Audit-Log öffnen
+Open your authenticator app (e.g. Aegis, 2FAS, Google Authenticator, KeePassXC) and scan this code:	Öffne deine Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator, KeePassXC) und scanne diesen Code:
+Operator	Operator
+Operator — issue and download	Operator – ausstellen und herunterladen
+Operators may generate keys on the server	Operatoren dürfen Schlüssel auf dem Server erzeugen
+Operators may revoke certificates	Operatoren dürfen Zertifikate sperren
+Optionally, ACME directories switch to the new issuing CA: clients get certificates from the new hierarchy at their next renewal.	Optional wechseln die ACME-Verzeichnisse zur neuen ausstellenden CA: Clients erhalten bei der nächsten Erneuerung Zertifikate aus der neuen Hierarchie.
+Options	Optionen
+Or enter this secret key manually (time-based, 6 digits, 30 seconds):	Oder gib diesen geheimen Schlüssel manuell ein (zeitbasiert, 6 Ziffern, 30 Sekunden):
+Or upload a file:	Oder eine Datei hochladen:
+Organisation	Organisation
+Outcome	Ergebnis
+Output	Ausgabe
+PKCS#12 (.p12) — compatible 3DES for older Windows	PKCS#12 (.p12) – kompatibles 3DES für ältere Windows-Versionen
+PKCS#12 (.p12) — modern AES-256	PKCS#12 (.p12) – modernes AES-256
+PKCS#12 password	PKCS#12-Passwort
+PKI host	PKI-Host
+Parent	Übergeordnete CA
+Parent (offline root)	Übergeordnet (Offline-Root)
+Passphrase or recovery key	Passphrase oder Recovery-Key
+Password	Passwort
+Password changed	Passwort geändert
+Password changed.	Passwort geändert.
+Paste or upload a CSR.	Füge einen CSR ein oder lade ihn hoch.
+Please replace the temporary password before you continue.	Bitte ersetze das temporäre Passwort, bevor du weitermachst.
+Policies	Richtlinien
+Port	Port
+Ports	Ports
+Preset	Vorlage
+Previous	Zurück
+Profile	Profil
+Profile disabled.	Profil deaktiviert.
+Profiles	Profile
+Re-issue Iridium's TLS certificate now?	Iridiums TLS-Zertifikat jetzt neu ausstellen?
+Re-issue Iridium's own TLS certificate from the new CA now (only after the new root is trusted on your admin devices; otherwise it switches automatically at the next renewal)	Iridiums eigenes TLS-Zertifikat jetzt von der neuen CA ausstellen (erst, wenn deine Admin-Geräte der neuen Root vertrauen; sonst wechselt es automatisch bei der nächsten Erneuerung)
+Re-issue now	Jetzt neu ausstellen
+Re-sign CRL now	CRL jetzt neu signieren
+Re-signs the same public key with a fresh validity period.	Signiert denselben öffentlichen Schlüssel mit neuer Laufzeit.
+Ready-made installers	Fertige Installer
+Reason	Grund
+Recent activity	Letzte Aktivitäten
+Recent problems (	Letzte Probleme (
+Recovery codes	Recovery-Codes
+Remote backup copy (WebDAV)	Entfernte Backup-Kopie (WebDAV)
+Remote backup target saved. Use “Copy latest backup now” to test it.	Backup-Ziel gespeichert. Teste es mit „Neuestes Backup jetzt kopieren“.
+Remove	Entfernen
+Remove the second factor? The user must enrol again.	Zweiten Faktor entfernen? Der Benutzer muss ihn neu einrichten.
+Renew	Erneuern
+Renew now (CSR: re-sign, ACME: ask client via ARI)	Jetzt erneuern (CSR: neu signieren, ACME: Client per ARI bitten)
+Renewal of	Erneuerung von
+Renewal requested	Erneuerung angefordert
+Renewal requested: ACME clients that support ARI (certbot 2.8+, lego, Caddy, Traefik) renew at their next check.	Erneuerung angefordert: ACME-Clients mit ARI-Unterstützung (certbot 2.8+, lego, Caddy, Traefik) erneuern bei ihrer nächsten Prüfung.
+Renewed certificates (a newer certificate with the same names exists) are skipped, so ACME-managed hosts only alert when renewal fails.	Erneuerte Zertifikate (es gibt ein neueres mit denselben Namen) werden übersprungen; ACME-verwaltete Hosts melden sich also nur, wenn die Erneuerung scheitert.
+Renewed with the same public key. Download the new certificate below.	Mit demselben öffentlichen Schlüssel erneuert. Lade das neue Zertifikat unten herunter.
+Repeat new passphrase	Neue Passphrase wiederholen
+Repeat new password	Neues Passwort wiederholen
+Repeat root passphrase	Root-Passphrase wiederholen
+Replace authenticator	Authenticator ersetzen
+Repository	Repository
+Require External Account Binding (recommended)	External Account Binding verlangen (empfohlen)
+Require two-factor authentication for all users (admins always need it)	Zwei-Faktor-Authentifizierung für alle Benutzer verlangen (Admins brauchen sie immer)
+Reset	Zurücksetzen
+Reset 2FA	2FA zurücksetzen
+Reset password	Passwort zurücksetzen
+Restrict client networks	Client-Netzwerke beschränken
+Restrict to domains	Auf Domains beschränken
+Retire	Stilllegen
+Retire CA	CA stilllegen
+Revocation list	Sperrliste
+Revocation reason	Sperrgrund
+Revoke	Sperren
+Revoke CA	CA sperren
+Revoke and re-issue (e.g. after a compromise)	Sperren und neu ausstellen (z. B. nach einer Kompromittierung)
+Revoke certificate	Zertifikat sperren
+Revoke this certificate as "superseded" afterwards	Dieses Zertifikat danach als „superseded“ sperren
+Revoke token	Token widerrufen
+Revoked	Gesperrt
+Role	Rolle
+Root key	Root-Schlüssel
+Root name	Root-Name
+Root passphrase	Root-Passphrase
+Root passphrase (16+ characters)	Root-Passphrase (mind. 16 Zeichen)
+Root passphrase (16+, different from the unseal passphrase)	Root-Passphrase (mind. 16 Zeichen, anders als die Unseal-Passphrase)
+Root CA created. Distribute its certificate to your clients (see Trust below).	Root-CA angelegt. Verteile ihr Zertifikat an deine Clients (siehe Vertrauen unten).
+Root CRLs are valid for	Root-CRLs sind gültig für
+Rule saved. Notifications are evaluated hourly.	Regel gespeichert. Benachrichtigungen werden stündlich ausgewertet.
+Rules	Regeln
+SMTP is not configured yet (System settings), so e-mail channels cannot send.	SMTP ist noch nicht eingerichtet (Systemeinstellungen), E-Mail-Kanäle können daher nicht senden.
+STARTTLS (required)	STARTTLS (erforderlich)
+Save	Speichern
+Save "	Speichern: "
+Save profile	Profil speichern
+Save remote target	Ziel speichern
+Save settings	Einstellungen speichern
+Save your recovery codes	Speichere deine Recovery-Codes
+Scan	Durchsuchen
+Scan the network	Netzwerk durchsuchen
+Scan this network for TLS services? This takes up to a minute.	Dieses Netzwerk nach TLS-Diensten durchsuchen? Das dauert bis zu einer Minute.
+Scan with a phone: opens	Mit dem Handy scannen: öffnet
+Seal now	Jetzt versiegeln
+Seal now?	Jetzt versiegeln?
+Seal now? Issuance and ACME stop until someone unseals again.	Jetzt versiegeln? Ausstellung und ACME stoppen, bis jemand wieder entsperrt.
+Sealed. All key material was removed from memory.	Versiegelt. Alle Schlüssel wurden aus dem Speicher entfernt.
+Search	Suchen
+Search CN, SAN, serial, requester	CN, SAN, Seriennummer, Antragsteller suchen
+Secret	Geheimnis
+Select	Auswählen
+Select all	Alle auswählen
+Select at least one certificate.	Wähle mindestens ein Zertifikat aus.
+Selected:	Ausgewählte:
+Serial	Seriennummer
+Served certificate	Ausgeliefertes Zertifikat
+Server and client	Server und Client
+Set role	Rolle setzen
+Set up	Einrichten
+Set up two-factor authentication	Zwei-Faktor-Authentifizierung einrichten
+Settings	Einstellungen
+Settings saved.	Einstellungen gespeichert.
+Setup URI (for apps that accept otpauth links)	Einrichtungs-URI (für Apps, die otpauth-Links annehmen)
+Shared system root with name constraints — same organisation, separate environment	Gemeinsame System-Root mit Name Constraints – gleiche Organisation, getrennte Umgebung
+Show PEM	PEM anzeigen
+Sign in	Anmelden
+Sign it:	Signieren:
+Sign out	Abmelden
+Signed certificate	Signiertes Zertifikat
+Single-tier: the root issues end-entity certificates itself (lab use only; no root passphrase)	Einstufig: Die Root stellt Endzertifikate selbst aus (nur für Labore; keine Root-Passphrase)
+Source	Quelle
+Source networks	Quellnetzwerke
+Status	Status
+Stop monitoring	Überwachung beenden
+Stops new issuance; CRLs continue until the CA expires.	Beendet neue Ausstellungen; CRLs laufen weiter, bis die CA abläuft.
+Subject	Inhaber
+Subordinate CAs	Untergeordnete CAs
+Super admin — all tenants and system settings	Super-Admin – alle Mandanten und Systemeinstellungen
+Super admins	Super-Admins
+Suspend tenant (blocks logins, issuance and ACME)	Mandant sperren (blockiert Anmeldung, Ausstellung und ACME)
+Switch	Wechseln
+Switch the ACME directories (	ACME-Verzeichnisse (
+Switched to tenant	Gewechselt zu Mandant
+System settings	Systemeinstellungen
+TLS client (mTLS)	TLS-Client (mTLS)
+TLS server	TLS-Server
+TLS server profiles: at most 825 (Apple requirement).	TLS-Server-Profile: höchstens 825 (Apple-Vorgabe).
+Target	Ziel
+Temporary password (12+)	Temporäres Passwort (mind. 12)
+Tenant	Mandant
+Tenant admin	Mandanten-Admin
+Tenant admin — everything in this tenant	Mandanten-Admin – alles in diesem Mandanten
+Tenant settings	Mandanteneinstellungen
+Tenant settings saved. Existing name-constrained CAs keep their old constraints until re-issued.	Mandanteneinstellungen gespeichert. Bestehende CAs mit Name Constraints behalten ihre alten Beschränkungen bis zur Neuausstellung.
+Tenants	Mandanten
+Test	Testen
+Test notification sent.	Testbenachrichtigung gesendet.
+Test reachability	Erreichbarkeit testen
+The CA keys are available.	Die CA-Schlüssel sind verfügbar.
+The HMAC key is shown only once; Iridium keeps it encrypted and it can be used for exactly one account.	Der HMAC-Schlüssel wird nur einmal angezeigt; Iridium speichert ihn verschlüsselt, und er gilt für genau ein Konto.
+The PKCS#12 password needs at least 12 characters.	Das PKCS#12-Passwort braucht mindestens 12 Zeichen.
+The full API reference is in docs/API.md in the repository.	Die vollständige API-Referenz steht in docs/API.md im Repository.
+The key was generated by Iridium and was not kept, so renewal creates a new key.	Der Schlüssel wurde von Iridium erzeugt und nicht aufbewahrt, daher erzeugt die Erneuerung einen neuen Schlüssel.
+The master key is not in memory. Enter the unseal passphrase or the recovery key to load it.	Der Master-Key ist nicht im Speicher. Gib die Unseal-Passphrase oder den Recovery-Key ein, um ihn zu laden.
+The new passphrases do not match.	Die neuen Passphrasen stimmen nicht überein.
+The new passwords do not match.	Die neuen Passwörter stimmen nicht überein.
+The private key is generated in memory, sent to you once in this download and never stored by Iridium. Generating the key on the target system and uploading a CSR is safer.	Der private Schlüssel wird im Speicher erzeugt, dir einmal mit diesem Download übergeben und von Iridium nie gespeichert. Sicherer ist es, den Schlüssel auf dem Zielsystem zu erzeugen und einen CSR hochzuladen.
+The root passphrases do not match.	Die Root-Passphrasen stimmen nicht überein.
+The scripts check the fingerprint before installing. Copy them to the client and run them as root/administrator.	Die Skripte prüfen vor der Installation den Fingerprint. Kopiere sie auf den Client und führe sie als root/Administrator aus.
+The setup expired. A new secret was generated; add it again.	Die Einrichtung ist abgelaufen. Ein neues Geheimnis wurde erzeugt; füge es erneut hinzu.
+The single-tier CA	Die einstufige CA
+Theme	Design
+There is no local backup yet. Run 'sudo iridium backup create' or wait for the daily backup.	Es gibt noch kein lokales Backup. Führe 'sudo iridium backup create' aus oder warte auf das tägliche Backup.
+These come from /etc/iridium/iridium.toml. URLs are embedded in issued certificates: do not change the PKI host after issuing.	Diese Werte stammen aus /etc/iridium/iridium.toml. Die URLs stehen in ausgestellten Zertifikaten: Ändere den PKI-Host nach der Ausstellung nicht.
+This action is security-sensitive. Enter your password; you will not be asked again for five minutes.	Diese Aktion ist sicherheitskritisch. Gib dein Passwort ein; in den nächsten fünf Minuten wirst du nicht erneut gefragt.
+This profile requires PKCS#12: set a password of at least 12 characters.	Dieses Profil verlangt PKCS#12: Lege ein Passwort mit mindestens 12 Zeichen fest.
+This tenant has no active issuing CA yet.	Dieser Mandant hat noch keine aktive ausstellende CA.
+This tenant has no single-tier CA. Nothing to migrate.	Dieser Mandant hat keine einstufige CA. Nichts umzustellen.
+This tenant shares the system root: the CA gets name constraints for	Dieser Mandant teilt sich die System-Root: Die CA erhält Name Constraints für
+This tenant uses a single-tier CA: the root key is online and signs certificates directly.	Dieser Mandant nutzt eine einstufige CA: Der Root-Schlüssel ist online und signiert Zertifikate direkt.
+This update	Diese Aktualisierung
+Thresholds in days	Schwellen in Tagen
+Time	Zeit
+Toggle light/dark	Hell/Dunkel umschalten
+Token revoked.	Token widerrufen.
+Tokens act with your role and tenant for the REST API (	Tokens handeln mit deiner Rolle und deinem Mandanten für die REST-API (
+Transport security	Transportverschlüsselung
+Trust model	Vertrauensmodell
+Trust this hierarchy	Dieser Hierarchie vertrauen
+Two-factor authentication	Zwei-Faktor-Authentifizierung
+Two-factor authentication is active. Each code below works once if you lose your authenticator. They are shown	Die Zwei-Faktor-Authentifizierung ist aktiv. Jeder Code unten funktioniert einmal, falls du deinen Authenticator verlierst. Sie werden
+Two-factor authentication is already active. Completing this replaces your authenticator and recovery codes.	Die Zwei-Faktor-Authentifizierung ist bereits aktiv. Wenn du das abschließt, werden Authenticator und Recovery-Codes ersetzt.
+Two-factor authentication is required for your account.	Für dein Konto ist Zwei-Faktor-Authentifizierung erforderlich.
+Type	Typ
+Typical ports: 443 web, 8006 Proxmox VE, 8007 PBS, 5001 Synology, 8443/9443 appliances.	Typische Ports: 443 Web, 8006 Proxmox VE, 8007 PBS, 5001 Synology, 8443/9443 Appliances.
+Unseal	Entsperren
+Unseal now	Jetzt entsperren
+Unseal passphrase changed. The recovery key stays valid.	Unseal-Passphrase geändert. Der Recovery-Key bleibt gültig.
+Unsealed. Issuance and CRL signing are available.	Entsperrt. Ausstellung und CRL-Signatur sind verfügbar.
+Upload root.crl from the vault	root.crl aus dem Tresor hochladen
+Upload the signed certificate here:	Lade das signierte Zertifikat hier hoch:
+Usage	Verwendung
+User	Benutzer
+User created. They must change the password and set up two-factor authentication at first login.	Benutzer angelegt. Er muss beim ersten Login das Passwort ändern und die Zwei-Faktor-Authentifizierung einrichten.
+Username	Benutzername
+Users	Benutzer
+Users of	Benutzer von
+Valid until	Gültig bis
+Validity	Laufzeit
+Validity (days)	Laufzeit (Tage)
+Validity (years)	Laufzeit (Jahre)
+Validity in days	Laufzeit in Tagen
+Verify	Prüfen
+Verify hash chain	Hash-Kette prüfen
+Waiting for the signed certificate	Warte auf das signierte Zertifikat
+WebDAV folder URL	WebDAV-Ordner-URL
+Webhook destinations	Webhook-Ziele
+Webhook format	Webhook-Format
+Webhook hosts must be on the allowlist:	Webhook-Hosts müssen auf der Freigabeliste stehen:
+What happens	Was passiert
+Windows (PowerShell as administrator)	Windows (PowerShell als Administrator)
+Wrong password.	Falsches Passwort.
+You distribute the	Du verteilst die
+ZIP with PEM files (key unencrypted)	ZIP mit PEM-Dateien (Schlüssel unverschlüsselt)
+active	aktiv
+and copy it to the air-gapped host.	und kopiere ihn auf den Offline-Rechner.
+and renewed automatically 30 days before expiry. Extra names (e.g. an old host name) come from	und 30 Tage vor Ablauf automatisch erneuert. Zusätzliche Namen (z. B. ein alter Hostname) kommen aus
+and the root into	und die Root nach
+before	vor
+below it.	darunter.
+bound	gebunden
+built-in	eingebaut
+by	von
+certificates	Zertifikate
+configuration	Konfiguration
+created	erstellt
+days	Tage
+days and must be re-signed manually before they expire; Iridium reminds you.	Tage und müssen vor Ablauf manuell neu signiert werden; Iridium erinnert dich daran.
+days)	Tage)
+disabled	deaktiviert
+empty — a super admin adds hosts under System settings	leer – ein Super-Admin trägt Hosts unter Systemeinstellungen ein
+enabled	aktiviert
+entries	Einträge
+expires	läuft ab
+expires in days (0 = never)	läuft ab in Tagen (0 = nie)
+first.	zuerst.
+in	in
+issuing CA	ausstellende CA
+label, e.g. pve01	Bezeichnung, z. B. pve01
+last copy	letzte Kopie
+last error:	letzter Fehler:
+last used	zuletzt benutzt
+migrating (new CRL/AIA URLs), add the old name to	in iridium.toml ein, bevor du umstellst (neue CRL-/AIA-URLs), ergänze den alten Namen in
+monitored	überwacht
+must show the same SPKI value as below.	muss denselben SPKI-Wert wie unten zeigen.
+name, e.g. prometheus	Name, z. B. prometheus
+new root	neue Root
+newest certificate	neuestes Zertifikat
+nginx native ACME module (HTTP-01 only)	natives nginx-ACME-Modul (nur HTTP-01)
+no 2FA	keine 2FA
+no CRL yet	noch keine CRL
+no CSR	kein CSR
+no copy yet	noch keine Kopie
+none	keine
+none yet	noch keine
+not found	nicht gefunden
+not required — any host that can answer a challenge may enrol	nicht verlangt – jeder Host, der eine Challenge beantworten kann, darf sich registrieren
+not set up	nicht eingerichtet
+of	von
+of the client.	des Clients.
+on every client. Always compare the fingerprint, because it is downloaded over plain HTTP.	auf jedem Client. Vergleiche immer den Fingerprint, weil sie über einfaches HTTP geladen wird.
+on the server.	auf dem Server aus.
+only now	nur jetzt angezeigt
+permission denied	keine Berechtigung
+previous certificate	vorheriges Zertifikat
+recovery codes left.	Recovery-Codes übrig.
+required	verlangt
+revoked	gesperrt
+expired	abgelaufen
+expiring	läuft bald ab
+pending	ausstehend
+retired	stillgelegt
+sealed	versiegelt
+sent	gesendet
+since	seit
+stop issuing new certificates. Existing certificates stay valid, can still be revoked, and their CRLs keep being published until they expire.	stellen keine neuen Zertifikate mehr aus. Bestehende Zertifikate bleiben gültig, können weiter gesperrt werden, und ihre CRLs werden bis zum Ablauf veröffentlicht.
+temp. password	temp. Passwort
+temporary password (12+)	temporäres Passwort (mind. 12)
+to all clients (CA page › Trust this hierarchy). Keep the old root installed until its last certificate has expired.	an alle Clients (CA-Seite › Dieser Hierarchie vertrauen). Lass die alte Root installiert, bis ihr letztes Zertifikat abgelaufen ist.
+unknown file	unbekannte Datei
+unknown format	unbekanntes Format
+unsealed	entsperrt
+until	bis
+unused	unbenutzt
+valid days (0 = no expiry)	gültig für Tage (0 = ohne Ablauf)
+wildcard	Wildcard
+with the profile (iOS) and certificate (Android).	mit dem Profil (iOS) und dem Zertifikat (Android).
+— choose a target application (optional) —	— Zielanwendung wählen (optional) —
+… or paste PEM	… oder PEM einfügen
+· IP identifiers allowed	· IP-Bezeichner erlaubt
+· PKCS#12 only	· nur PKCS#12
+· issued via	· ausgestellt über
+· single-tier	· einstufig
+· thresholds	· Schwellen
+· until	· bis
+Two-factor authentication is active.	Zwei-Faktor-Authentifizierung ist aktiv.
+Certificates expiring	Ablaufende Zertifikate
+CA certificates expiring	Ablaufende CA-Zertifikate
+CRLs close to their next update (offline roots, passphrase-protected roots)	CRLs kurz vor ihrer nächsten Aktualisierung (Offline-Roots, Roots mit Passphrase)
+Iridium is sealed (system tenant only)	Iridium ist versiegelt (nur System-Mandant)
+Security events: failed logins, unseal failures, new super admins, issuance outside ACME	Sicherheitsereignisse: fehlgeschlagene Anmeldungen, Unseal-Fehler, neue Super-Admins, Ausstellung außerhalb von ACME
+Monitored endpoints with problems (outdated, expiring, foreign, unreachable)	Überwachte Endpunkte mit Problemen (veraltet, läuft ab, fremd, nicht erreichbar)
+Backups missing or remote copies failing (system tenant only)	Fehlende Backups oder fehlschlagende entfernte Kopien (nur System-Mandant)
+Signed audit checkpoints, for off-host tamper evidence (system tenant only)	Signierte Audit-Checkpoints als externer Manipulationsnachweis (nur System-Mandant)
+Unspecified	Nicht angegeben
+Key compromise	Schlüssel kompromittiert
+CA compromise	CA kompromittiert
+Affiliation changed	Zugehörigkeit geändert
+Superseded	Ersetzt
+Cessation of operation	Betrieb eingestellt
+Privilege withdrawn	Berechtigung entzogen
+TLS server and client	TLS-Server und -Client
+TLS server with PKCS#12	TLS-Server mit PKCS#12
+ACME default	ACME-Standard
+TLS client	TLS-Client
+Web servers, reverse proxies and self-hosted apps	Webserver, Reverse Proxies und selbst gehostete Apps
+Services that are both server and client, e.g. database replication	Dienste, die Server und Client zugleich sind, z. B. Datenbank-Replikation
+Client authentication, e.g. MariaDB/MySQL users or mTLS APIs	Client-Authentifizierung, z. B. MariaDB/MySQL-Benutzer oder mTLS-APIs
+Generic TLS server	Generischer TLS-Server
+Printer, switch or other appliance	Drucker, Switch oder anderes Gerät
+outdated	veraltet
+foreign	fremd
+unreachable	nicht erreichbar
+mismatch	Name passt nicht
+ok	ok

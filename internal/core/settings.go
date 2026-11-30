@@ -26,6 +26,11 @@ type Settings struct {
 	SMTPFrom         string   `json:"smtp_from"`
 	SMTPTLS          string   `json:"smtp_tls"` // starttls, implicit, none
 	WebhookAllowlist []string `json:"webhook_allowlist"`
+	// Remote backup copy (WebDAV).
+	RemoteURL     string `json:"remote_url,omitempty"`
+	RemoteUser    string `json:"remote_user,omitempty"`
+	RemotePassEnc []byte `json:"remote_pass_enc,omitempty"`
+	RemoteKeep    int    `json:"remote_keep,omitempty"`
 }
 
 // Settings returns the global settings.
@@ -45,6 +50,7 @@ func (c *Core) SaveSettings(a Actor, s Settings, smtpPassword string) error {
 	}
 	old := c.Settings()
 	s.SMTPPasswordEnc = old.SMTPPasswordEnc
+	s.RemoteURL, s.RemoteUser, s.RemotePassEnc, s.RemoteKeep = old.RemoteURL, old.RemoteUser, old.RemotePassEnc, old.RemoteKeep
 	if smtpPassword != "" {
 		enc, err := c.AppSecret([]byte(smtpPassword), "smtp")
 		if err != nil {

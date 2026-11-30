@@ -77,7 +77,18 @@
   <h2>Trust this hierarchy</h2>
   <p>Install the root <strong>{{.Data.Root.Name}}</strong> on every client. Always compare the fingerprint, because it is downloaded over plain HTTP.</p>
   <p class="mono tiny wrap">SHA-256: {{.Data.RootFP}}</p>
-  <details open><summary>Debian / Ubuntu / Proxmox VE / PBS</summary>
+  <div class="trust-grid">
+    <div>
+      <h3 class="small">Ready-made installers</h3>
+      <ul class="plain">{{range .Data.Trust.Installs}}<li><a href="/cas/{{$ca.ID}}/trust/{{.ID}}">{{.Label}}</a></li>{{end}}</ul>
+      <p class="small muted">The scripts check the fingerprint before installing. Copy them to the client and run them as root/administrator.</p>
+    </div>
+    <div class="qr">
+      {{.Data.Trust.QRSVG}}
+      <p class="tiny muted">Scan with a phone: opens <a href="{{.Data.Trust.PageURL}}">{{.Data.Trust.PageURL}}</a> with the profile (iOS) and certificate (Android).</p>
+    </div>
+  </div>
+  <details><summary>Debian / Ubuntu / Proxmox VE / PBS</summary>
 <pre class="small" id="snip-debian">f=/usr/local/share/ca-certificates/{{.Data.RootFile}}.crt
 curl -fsSL {{.Data.RootURL}} -o /tmp/root.der
 openssl x509 -inform DER -in /tmp/root.der -out "$f"
@@ -89,11 +100,19 @@ if [ "$actual" = "{{.Data.RootFP}}" ]; then update-ca-certificates; else rm -f "
 (Get-PfxCertificate $env:TEMP\iridium-root.cer).GetCertHashString('SHA256')   # must be {{.Data.RootFPPlain}}
 Import-Certificate -FilePath $env:TEMP\iridium-root.cer -CertStoreLocation Cert:\LocalMachine\Root</pre>
 <button type="button" class="btn small" data-copy="#snip-win">Copy</button><p class="small muted">Domains: distribute with a GPO (Computer Configuration › Windows Settings › Security Settings › Public Key Policies › Trusted Root Certification Authorities).</p></details>
+  <details><summary>Fedora / Bazzite / RHEL</summary>
+<pre class="small" id="snip-fedora">curl -fsSL {{.Data.Trust.PEMURL}} -o /tmp/iridium-root.pem
+openssl x509 -in /tmp/iridium-root.pem -noout -fingerprint -sha256   # must be {{.Data.RootFP}}
+sudo cp /tmp/iridium-root.pem /etc/pki/ca-trust/source/anchors/{{.Data.RootFile}}.pem
+sudo update-ca-trust
+trust list | grep -A2 "{{.Data.Root.Name}}"</pre>
+<button type="button" class="btn small" data-copy="#snip-fedora">Copy</button>
+<p class="small muted">Only the root belongs in <code>anchors</code>, never server certificates. Firefox, also as Flatpak (Bazzite), does not read this store: import the root in Firefox or use the policies.json installer.</p></details>
   <details><summary>macOS</summary><pre class="small">curl -fsSL {{.Data.RootURL}} -o /tmp/iridium-root.cer
 shasum -a 256 /tmp/iridium-root.cer
 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/iridium-root.cer</pre></details>
   <details><summary>Firefox, Java, containers</summary><ul class="small">
-    <li>Firefox: enterprise policy <code>"Certificates": {"ImportEnterpriseRoots": true}</code> (Windows/macOS) or <code>"Install": ["/path/root.crt"]</code> (Linux).</li>
+    <li>Firefox: Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import (tick “trust this CA to identify websites”). This is the way for the Flatpak Firefox (Bazzite). Managed native installs: put policies.json into <code>/etc/firefox/policies/</code> and the root into <code>/etc/firefox/{{.Data.RootFile}}.pem</code>.</li>
     <li>Java: <code>keytool -importcert -cacerts -alias iridium -file root.cer</code></li>
     <li>Containers: mount the bundle and set <code>SSL_CERT_FILE</code>, <code>REQUESTS_CA_BUNDLE</code> (Python) or <code>NODE_EXTRA_CA_CERTS</code> (Node.js).</li>
   </ul></details>

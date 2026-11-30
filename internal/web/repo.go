@@ -74,6 +74,18 @@ func RepoHandler(c *core.Core) http.Handler {
 			}
 			return
 		}
+		if strings.HasSuffix(file, ".mobileconfig") {
+			ca, ok := repoCA(c, r.PathValue("tenant"), file, ".mobileconfig")
+			if !ok || ca.Kind != core.KindRoot || len(ca.CertDER) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			body, ctype, name, _ := trustFile(buildTrust(c.Cfg.RepoBaseURL, c.Cfg.PKIHost, r.PathValue("tenant"), ca), "mobileconfig")
+			w.Header().Set("Content-Type", ctype)
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+			w.Write(body)
+			return
+		}
 		ca, ok := repoCA(c, r.PathValue("tenant"), file, ".crt", ".cer", ".pem")
 		if !ok || len(ca.CertDER) == 0 {
 			http.NotFound(w, r)
@@ -87,9 +99,10 @@ func RepoHandler(c *core.Core) http.Handler {
 		w.Header().Set("Content-Type", "application/pkix-cert")
 		w.Write(ca.CertDER)
 	})
+	repoTrust(c, mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "Iridium PKI repository\n\nCA certificates: /ca/<tenant>/<ca>.crt (DER), .pem, -chain.pem\nCRLs:            /crl/<tenant>/<ca>.crl (DER), .crl.pem")
+		fmt.Fprintln(w, "Iridium PKI repository\n\nCA certificates: /ca/<tenant>/<ca>.crt (DER), .pem, -chain.pem, .mobileconfig (roots)\nInstall page:    /trust/<tenant>/<root>\nCRLs:            /crl/<tenant>/<ca>.crl (DER), .crl.pem")
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -157,6 +170,11 @@ func (m *TLSManager) names() []string { return ServiceNames(m.cfg) }
 // ServiceNames lists the DNS names the service certificate must cover.
 func ServiceNames(cfg *config.Config) []string {
 	names := []string{cfg.PKIHost}
+	for _, n := range cfg.AltNames {
+		if n = strings.TrimSpace(strings.ToLower(n)); n != "" && !contains(names, n) {
+			names = append(names, n)
+		}
+	}
 	for _, u := range []string{cfg.AdminBaseURL, cfg.ACMEBaseURL} {
 		if pu, err := url.Parse(u); err == nil {
 			h := pu.Hostname()
@@ -208,6 +226,31 @@ func (m *TLSManager) bootstrap() error {
 	m.cert = &cert
 	m.mu.Unlock()
 	m.log.Warn("using a self-signed bootstrap TLS certificate until the system CA can issue one", "names", m.names())
+	return nil
+}
+
+// Renew re-issues the service certificate from the system CA now.
+func (m *TLSManager) Renew() error {
+	if m.file {
+		return fmt.Errorf("the certificate comes from server.tls_cert_file; replace the files instead")
+	}
+	res, err := m.c.IssueServiceCert(m.names())
+	if err != nil {
+		return err
+	}
+	kd, _ := pki.MarshalPrivateKey(res.Key)
+	chain := core.ServiceChain(res)
+	if err := m.c.SaveServiceTLS(chain, kd, true); err != nil {
+		return err
+	}
+	cert, err := tls.X509KeyPair(chain, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}))
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.cert = &cert
+	m.mu.Unlock()
+	m.log.Info("service TLS certificate re-issued", "names", m.names(), "not_after", res.X509.NotAfter)
 	return nil
 }
 

@@ -45,6 +45,9 @@
       <label class="check"><input type="checkbox" name="revoke_old"> Revoke this certificate as "superseded" afterwards</label>
       <button class="btn">Renew</button>
     </form>
+    {{if eq $c.Source "acme"}}<p class="small muted">ACME certificate: rather let the client renew it. ARI-capable clients (certbot 2.8+, lego, Caddy, Traefik) do so at their next check:</p>
+    <form method="post" action="/certs/{{$c.ID}}/request-renewal"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Ask the ACME client to renew</button></form>
+    {{if not $c.RenewRequested.IsZero}}<p class="tiny muted">Renewal requested {{datetime $c.RenewRequested}}.</p>{{end}}{{end}}
   </section>
   {{end}}
   {{if .Can "revoke"}}

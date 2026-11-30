@@ -1,4 +1,5 @@
 {{define "content"}}
+{{if and (.Can "cas") .Data.HasSingleTier}}<p class="flash warn small">This tenant uses a single-tier CA: the root key is online and signs certificates directly. <a href="/cas/migrate">Migrate to a two-tier hierarchy</a>.</p>{{end}}
 <div class="page-head"><h1>Certificate authorities</h1></div>
 <div class="card flush">
 <table class="data">

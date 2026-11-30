@@ -108,6 +108,7 @@ type User struct {
 	Created            time.Time `json:"created"`
 	PasswordChanged    time.Time `json:"password_changed"`
 	LastLogin          time.Time `json:"last_login"`
+	Language           string    `json:"language,omitempty"` // "", "en" or "de"
 }
 
 // CA key backends.
@@ -214,6 +215,8 @@ type Cert struct {
 	RevocationReason  int       `json:"revocation_reason"`
 	RevokedBy         string    `json:"revoked_by,omitempty"`
 	Created           time.Time `json:"created"`
+	// RenewRequested asks ACME clients (via ARI) to renew immediately.
+	RenewRequested time.Time `json:"renew_requested,omitempty"`
 }
 
 // Display status including derived "expired".

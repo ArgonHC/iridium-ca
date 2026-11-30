@@ -47,3 +47,16 @@
     }
   });
 })();
+
+// v0.2: timeline bar heights (CSP forbids inline style attributes) and "select all".
+(function () {
+  document.querySelectorAll(".timeline .bar[data-h]").forEach(function (b) {
+    b.style.height = Math.max(2, parseInt(b.getAttribute("data-h"), 10) || 0) + "%";
+  });
+  var all = document.querySelector("input[data-checkall]");
+  if (all) {
+    all.addEventListener("change", function () {
+      document.querySelectorAll("input[type=checkbox][name=ids]").forEach(function (c) { c.checked = all.checked; });
+    });
+  }
+})();

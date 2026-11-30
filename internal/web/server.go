@@ -3,6 +3,7 @@
 package web
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/config"
 	"github.com/ArgonHC/iridium-ca/internal/core"
 	"github.com/ArgonHC/iridium-ca/internal/keystore"
+	"github.com/ArgonHC/iridium-ca/internal/monitor"
 	"github.com/ArgonHC/iridium-ca/internal/notify"
 	"github.com/ArgonHC/iridium-ca/internal/pki"
 )
@@ -44,6 +46,8 @@ type Server struct {
 	adminHost  string
 	ACME       *acme.Service
 	Notify     *notify.Service
+	Monitor    *monitor.Service
+	TLS        *TLSManager
 	mu         sync.Mutex
 	pending    map[string]pendingTOTP
 }
@@ -192,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /cas/pending", a(s.caCreatePending))
 	mux.Handle("GET /cas/{id}", a(s.caDetail))
 	mux.Handle("GET /cas/{id}/file/{name}", a(s.caFile))
+	mux.Handle("GET /cas/{id}/trust/{kind}", a(s.trustDownload))
 	mux.Handle("POST /cas/{id}/activate", a(s.caActivate))
 	mux.Handle("POST /cas/{id}/crl", a(s.caImportCRL))
 	mux.Handle("POST /cas/{id}/refresh-crl", a(s.caRefreshCRL))
@@ -220,7 +225,16 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/passphrase", a(s.passphrasePost))
 
 	s.extRoutes(mux)
-	return s.secure(mux)
+	s.v02Routes(mux)
+	ui := s.secure(mux)
+	api := s.apiHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/metrics" {
+			api.ServeHTTP(w, r)
+			return
+		}
+		ui.ServeHTTP(w, r)
+	})
 }
 
 func cacheStatic(h http.Handler) http.Handler {
@@ -294,9 +308,17 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name, title, nav
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout", p); err != nil {
 		s.Log.Error("render", "page", name, "err", err)
+		http.Error(w, "template error", http.StatusInternalServerError)
+		return
 	}
+	if lang := s.language(r, p.User.Language); lang != "en" {
+		w.Write(translateHTML(buf.Bytes(), lang))
+		return
+	}
+	w.Write(buf.Bytes())
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, msg string) {

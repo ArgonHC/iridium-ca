@@ -14,15 +14,31 @@
   <button class="btn">Filter</button>
   {{if or .Data.F.Query .Data.F.Status .Data.F.IssuerID .Data.F.Profile}}<a class="btn ghost" href="/certs">Reset</a>{{end}}
 </form>
+<form method="post" action="/certs/bulk" id="bulk">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="bulkbar">
+  <a class="btn small" href="{{.Data.CSV}}">Export CSV</a>
+  {{if .Can "issue"}}<span class="muted small">Selected:</span>
+  <select name="action" aria-label="Bulk action">
+    <option value="">Choose action…</option>
+    <option value="renew">Renew now (CSR: re-sign, ACME: ask client via ARI)</option>
+    {{if .Can "revoke"}}<option value="revoke">Revoke</option>
+    <option value="revoke-renew">Revoke and re-issue (e.g. after a compromise)</option>{{end}}
+  </select>
+  <select name="reason" aria-label="Revocation reason">{{range .Data.Reasons}}<option value="{{.Code}}" {{if eq .Code 4}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+  <button class="btn small" data-confirm="Apply the action to all selected certificates?">Apply</button>{{end}}
+</div>
 <div class="card flush">
 <table class="data">
   <thead><tr>
+    <th class="check"><input type="checkbox" data-checkall aria-label="Select all"></th>
     <th><a href="{{.Data.SortCN}}">Common name</a></th><th>SANs</th><th>Issuing CA</th><th>Profile</th>
     <th><a href="{{.Data.SortIssued}}">Issued</a></th><th><a href="{{.Data.SortExpiry}}">Expires</a></th><th>Status</th><th class="right">Actions</th>
   </tr></thead>
   <tbody>
   {{range .Data.List}}{{$st := .DisplayStatus $.Data.Now}}
     <tr>
+      <td class="check"><input type="checkbox" name="ids" value="{{.ID}}" aria-label="Select {{.CommonName}}"></td>
       <td><a href="/certs/{{.ID}}">{{.CommonName}}</a><div class="muted tiny mono">{{.SerialHex}}</div></td>
       <td class="small">{{join (slice .SANs 3) ", "}}{{if gt (len .SANs) 3}} …{{end}}</td>
       <td class="small">{{index $.Data.CANames .IssuerID}}</td>
@@ -32,10 +48,11 @@
       <td><span class="badge {{statusClass $st}}">{{$st}}</span>{{if eq .Source "acme"}} <span class="badge neutral">ACME</span>{{end}}</td>
       <td class="right nowrap"><a class="btn small" href="/certs/{{.ID}}/download?format=fullchain">Full chain</a> <a class="btn small ghost" href="/certs/{{.ID}}">Open</a></td>
     </tr>
-  {{else}}<tr><td colspan="8" class="muted">No certificates match.</td></tr>{{end}}
+  {{else}}<tr><td colspan="9" class="muted">No certificates match.</td></tr>{{end}}
   </tbody>
 </table>
 </div>
+</form>
 <div class="pager">
   <span class="muted small">{{if .Data.Total}}{{.Data.From}}–{{.Data.To}} of {{.Data.Total}}{{else}}0 results{{end}}</span>
   {{with .Data.Prev}}<a class="btn small" href="{{.}}">Previous</a>{{end}}

@@ -23,6 +23,7 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/buildinfo"
 	"github.com/ArgonHC/iridium-ca/internal/config"
 	"github.com/ArgonHC/iridium-ca/internal/core"
+	"github.com/ArgonHC/iridium-ca/internal/monitor"
 	"github.com/ArgonHC/iridium-ca/internal/notify"
 	"github.com/ArgonHC/iridium-ca/internal/store"
 	"github.com/ArgonHC/iridium-ca/internal/web"
@@ -180,7 +181,9 @@ func Serve(ctx context.Context, cfg *config.Config, cfgPath string, log *slog.Lo
 	if err != nil {
 		return err
 	}
-	ws.ACME, ws.Notify = acmeSvc, notifier
+	mon := monitor.New(c)
+	notifier.Monitor, notifier.BackupDir = mon, cfg.BackupDir
+	ws.ACME, ws.Notify, ws.Monitor, ws.TLS = acmeSvc, notifier, mon, tlsMgr
 	acmeSrv := acme.NewServer(acmeSvc, acme.NewValidator(cfg.ACMEHTTP01Port, cfg.ACMEDNSResolvers, cfg.ACMEAllowLoopback), log)
 
 	c.OnUnseal = func() {
@@ -260,7 +263,7 @@ func Serve(ctx context.Context, cfg *config.Config, cfgPath string, log *slog.Lo
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		scheduler(ctx, cfg, cfgPath, c, tlsMgr, acmeSvc, notifier, ws, log)
+		scheduler(ctx, cfg, cfgPath, c, tlsMgr, acmeSvc, notifier, ws, mon, log)
 	}()
 
 	select {
@@ -285,10 +288,16 @@ func state(c *core.Core) string {
 	return "sealed - unseal in the web UI"
 }
 
-func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.Core, tlsMgr *web.TLSManager, acmeSvc *acme.Service, n *notify.Service, ws *web.Server, log *slog.Logger) {
+func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.Core, tlsMgr *web.TLSManager, acmeSvc *acme.Service, n *notify.Service, ws *web.Server, mon *monitor.Service, log *slog.Logger) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
-	var lastMaintain, lastHourly time.Time
+	var lastMaintain, lastHourly, lastEndpoints time.Time
+	fwd := newSyslogForwarder(cfg.AuditSyslog, log)
+	checkpoint := func() {
+		cp := c.MakeCheckpoint()
+		fwd.send(cp.Text())
+		go n.SendCheckpoint(cp)
+	}
 	lastBackupDay := ""
 	cfgBytes, _ := os.ReadFile(cfgPath)
 	run := func(now time.Time) {
@@ -297,6 +306,10 @@ func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.
 			c.Maintain()
 			sdNotify("STATUS=" + state(c))
 		}
+		if now.Sub(lastEndpoints) >= 6*time.Hour {
+			lastEndpoints = now
+			go mon.CheckAll("*")
+		}
 		if now.Sub(lastHourly) >= time.Hour {
 			lastHourly = now
 			tlsMgr.Maintain()
@@ -304,6 +317,11 @@ func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.
 			ws.GC()
 			n.Run()
 		}
+		// Signed audit checkpoint every 1000 entries (and daily, below).
+		if head := c.AuditHeadSeq(); head >= c.LastCheckpoint().Seq+1000 {
+			checkpoint()
+		}
+		fwd.forward(c)
 		day := now.Format("2006-01-02")
 		if now.Hour() == cfg.BackupHour && day != lastBackupDay && cfg.BackupDir != "" {
 			lastBackupDay = day
@@ -315,8 +333,15 @@ func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.
 				log.Error("daily backup failed", "err", err)
 			} else {
 				log.Info("daily backup written", "file", p)
+				if c.Settings().RemoteURL != "" {
+					go func() {
+						if err := c.CopyBackupRemote(p); err != nil {
+							log.Error("remote backup copy failed", "err", err)
+						}
+					}()
+				}
 			}
-			c.AuditCheckpoint()
+			checkpoint()
 		}
 	}
 	run(time.Now())

@@ -4,8 +4,9 @@
   {{if .Data.Required}}<p>Two-factor authentication is required for your account.</p>{{end}}
   {{if .Data.Enabled}}<p class="flash warn">Two-factor authentication is already active. Completing this replaces your authenticator and recovery codes.</p>{{end}}
   <ol class="steps">
-    <li>Open your authenticator app (e.g. Aegis, 2FAS, Google Authenticator, KeePassXC) and add an account manually.</li>
-    <li>Enter this secret key (time-based, 6 digits, 30 seconds):
+    <li>Open your authenticator app (e.g. Aegis, 2FAS, Google Authenticator, KeePassXC) and scan this code:
+      <div class="qr-totp">{{.Data.QR}}</div></li>
+    <li>Or enter this secret key manually (time-based, 6 digits, 30 seconds):
       <div class="copybox"><code id="totp-secret">{{.Data.Secret}}</code><button type="button" class="btn small" data-copy="#totp-secret">Copy</button></div>
       <details><summary class="muted small">Setup URI (for apps that accept otpauth links)</summary><code class="wrap" id="totp-uri">{{.Data.URI}}</code> <button type="button" class="btn small" data-copy="#totp-uri">Copy</button></details>
     </li>

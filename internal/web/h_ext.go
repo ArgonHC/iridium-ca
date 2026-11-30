@@ -35,6 +35,7 @@ type provView struct {
 	CAName   string
 	EAB      []acme.EABKey
 	Accounts []acme.Account
+	Events   []acme.DiagEvent
 }
 
 func (s *Server) acmePage(w http.ResponseWriter, r *http.Request) {
@@ -43,10 +44,15 @@ func (s *Server) acmePage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusForbidden, "permission denied")
 		return
 	}
+	s.render(w, r, "acme", "ACME", "acme", s.acmeData(tid))
+}
+
+func (s *Server) acmeData(tid string) map[string]any {
 	var views []provView
 	for _, p := range s.ACME.Provisioners(tid) {
 		ca, _ := s.Core.CA(p.CAID)
-		views = append(views, provView{P: p, Dir: s.ACME.DirectoryURL(p), CAName: ca.Name, EAB: s.ACME.EABKeys(p.ID), Accounts: s.ACME.Accounts(p.ID)})
+		views = append(views, provView{P: p, Dir: s.ACME.DirectoryURL(p), CAName: ca.Name, EAB: s.ACME.EABKeys(p.ID), Accounts: s.ACME.Accounts(p.ID),
+			Events: s.ACME.Events(p.ID)})
 	}
 	var profiles []any
 	for _, p := range s.Core.Profiles(tid) {
@@ -54,7 +60,7 @@ func (s *Server) acmePage(w http.ResponseWriter, r *http.Request) {
 			profiles = append(profiles, p)
 		}
 	}
-	s.render(w, r, "acme", "ACME", "acme", map[string]any{"Provs": views, "CAs": s.Core.IssuingCAs(tid), "Profiles": profiles})
+	return map[string]any{"Provs": views, "CAs": s.Core.IssuingCAs(tid), "Profiles": profiles, "HTTPPort": s.Cfg.ACMEHTTP01Port}
 }
 
 func (s *Server) acmeCreate(w http.ResponseWriter, r *http.Request) {

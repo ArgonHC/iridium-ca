@@ -9,9 +9,10 @@ Proxmox VE and Backup Server, Nginx and Apache, Nextcloud, Grafana,
 Paperless-ngx, Immich, Plex, MariaDB and anything else that speaks X.509 — via
 a web UI, CSR upload, server-side key generation or ACME.
 
-> **Status:** 0.1 — feature-complete for the first release, tested against
-> OpenSSL and third-party ACME/JOSE implementations, but not independently
-> audited yet. Read [SECURITY.md](SECURITY.md) before relying on it.
+> **Status:** 0.2 — tested against OpenSSL, an independent JOSE/ACME client
+> and (in CI) certbot, acme.sh, lego, Caddy and Traefik, but not
+> independently audited yet. Read [SECURITY.md](SECURITY.md) before relying
+> on it.
 
 ---
 
@@ -32,18 +33,28 @@ a web UI, CSR upload, server-side key generation or ACME.
 - Revocation with RFC 5280 reasons, CRLs re-signed immediately and kept fresh
   automatically, CRL distribution point and AIA in every certificate, public
   HTTP repository.
-- Copy-paste trust snippets for Debian/Proxmox, Windows (incl. GPO hint),
-  macOS, Firefox, Java and containers — with fingerprint check.
+- Trust distribution: installers for Debian/Proxmox, Fedora/Bazzite and
+  Windows, an Apple configuration profile, a Firefox policy and a QR code
+  for phones — all with fingerprint check.
+- Appliance presets for QNAP, Synology, FRITZ!Box, UniFi, TrueNAS,
+  OPNsense/pfSense and Home Assistant (RSA/PKCS#1 keys, combined PEM,
+  upload steps).
+- Assistant to migrate a single-tier CA to a two-tier hierarchy.
 
 **Automation**
 - **ACME (RFC 8555)** per tenant and directory: HTTP-01, optional DNS-01
   (wildcards), External Account Binding required by default, domain and
   source-network restrictions, key rollover, revocation. Ready-made client
   configuration for Proxmox VE/PBS, certbot, acme.sh, Caddy, Traefik, the
-  nginx ACME module and Apache mod_md.
+  nginx ACME module and Apache mod_md. ACME Renewal Information (RFC 9773),
+  per-directory error log with hints and a reachability test.
+- **Endpoint monitoring:** finds certificates that were renewed but never
+  deployed, expiring or foreign certificates, with network discovery.
+- **REST API** with per-user tokens and **Prometheus metrics**.
 - Expiry notifications at 30/14/7/1 days (configurable) via SMTP and webhooks
   (ntfy, Gotify, Slack, Discord, generic JSON with HMAC signature); CA expiry,
-  stale-CRL and sealed alerts. Renewed certificates do not alert.
+  stale-CRL, sealed, security, endpoint and backup alerts. Renewed
+  certificates do not alert.
 
 **Multi-tenancy and access control**
 - Tenants with their own CAs (dedicated root, or shared root with X.509 name
@@ -68,23 +79,24 @@ a web UI, CSR upload, server-side key generation or ACME.
 
 **Operations**
 - Single static Go binary; embedded web UI (server-rendered, light/dark
-  mode, no external assets, no build step).
+  mode, English and German, no external assets, no build step).
+- Signed releases (Ed25519) with SBOM; the installer verifies signatures.
 - Hardened systemd unit (`ProtectSystem=strict`, no new privileges,
   syscall filter, secrets via `LoadCredentialEncrypted`).
 - Idempotent `install.sh`, `update.sh` with automatic backup, migration,
   health check and rollback, `uninstall.sh`.
 - Daily backups with retention, `iridium backup verify`, documented restore
-  to a new machine, `iridium doctor` health check.
+  to a new machine, remote copies to WebDAV, `iridium doctor` health check.
 
 ## Quick start
 
 On Debian 13, with a DNS name for the CA (here `pki.example.internal`):
 
 ```bash
-VERSION=v0.1.0 ARCH=amd64
+VERSION=v0.2.0 ARCH=amd64
 curl -fLO https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION/iridium-$VERSION-linux-$ARCH.tar.gz
 curl -fLO https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS    # signature check: see docs/INSTALL.md
 tar -xzf iridium-$VERSION-linux-$ARCH.tar.gz && cd iridium-$VERSION-linux-$ARCH
 sudo ./install.sh --pki-host pki.example.internal
 ```
@@ -102,6 +114,8 @@ troubleshooting — is in [docs/INSTALL.md](docs/INSTALL.md).**
 | Document | Content |
 |---|---|
 | [docs/INSTALL.md](docs/INSTALL.md) | Installation and operations guide |
+| [docs/API.md](docs/API.md) | REST API, tokens, Ansible and Prometheus examples |
+| [docs/RELEASING.md](docs/RELEASING.md) | Publishing releases with GitHub Desktop |
 | [docs/architecture.md](docs/architecture.md) | Components, data model, key hierarchy, design decisions |
 | [SECURITY.md](SECURITY.md) | Threat model, security properties, reporting vulnerabilities |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
@@ -132,8 +146,9 @@ for why and what that means.
 ## Not (yet) included
 
 OCSP responder, PostgreSQL backend, HSM/PKCS#11 keys, WebAuthn/passkeys,
-per-tenant ACME host names (SNI), ACME profiles draft, CT logging and
-internationalised domain names in Unicode form (use punycode). See the
+per-tenant ACME host names (SNI), SQLite storage and Argon2id (planned once
+third-party modules are vendored), CT logging and internationalised domain
+names in Unicode form (use punycode). See the
 roadmap in [docs/architecture.md](docs/architecture.md#roadmap).
 
 ## License

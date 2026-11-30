@@ -59,7 +59,13 @@ func (s *Server) caList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.render(w, r, "cas", "Certificate authorities", "cas", map[string]any{"CAs": cas, "Parents": parents, "Tenant": t,
+	single := false
+	for _, ca := range cas {
+		if ca.Kind == core.KindRoot && ca.IssuesLeaves && ca.Status == core.StatusActive && ca.TenantID == s.tenantID(r) {
+			single = true
+		}
+	}
+	s.render(w, r, "cas", "Certificate authorities", "cas", map[string]any{"HasSingleTier": single, "CAs": cas, "Parents": parents, "Tenant": t,
 		"KeyTypes": []string{pki.KeyECP384, pki.KeyECP256, pki.KeyRSA4096, pki.KeyRSA3072}})
 }
 
@@ -174,8 +180,9 @@ func (s *Server) caDetail(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "ca", ca.Name, "cas", map[string]any{"CA": ca, "CRL": crl, "HasCRL": hasCRL, "Parent": parent, "Fingerprint": fp, "SPKI": spki,
 		"CRLURL": s.Core.CRLURL(ca), "CertURL": s.Core.CertURL(ca), "Children": children, "Reasons": pki.RevocationReasons,
 		"Root": root, "RootURL": rootURL, "RootFP": rootFP, "RootFile": "iridium-" + t.Slug + "-" + root.Slug,
-		"RootFPPlain": strings.ReplaceAll(rootFP, ":", ""), "NeedsRootPass": parent.Mode == core.ModeOnline && parent.Kind == core.KindRoot && !parent.IssuesLeaves,
-		"IsRootWithPass": ca.Kind == core.KindRoot && ca.Mode == core.ModeOnline && !ca.IssuesLeaves})
+		"RootFPPlain": strings.ReplaceAll(rootFP, ":", ""), "NeedsRootPass": parent.ID != "" && s.Core.KeyBackend(parent) == core.BackendSoftwareRoot,
+		"IsRootWithPass": ca.Kind == core.KindRoot && s.Core.KeyBackend(ca) == core.BackendSoftwareRoot,
+		"Trust":          s.trustFor(t.Slug, root), "SingleTier": ca.Kind == core.KindRoot && ca.IssuesLeaves})
 }
 
 func (s *Server) caFile(w http.ResponseWriter, r *http.Request) {
@@ -498,7 +505,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "settings", "Settings", "settings", map[string]any{"S": s.Core.Settings(), "Slots": s.Core.Slots(),
-		"UnsealedAt": s.Core.Keys.UnsealedAt(), "Cfg": s.Cfg})
+		"UnsealedAt": s.Core.Keys.UnsealedAt(), "Cfg": s.Cfg, "Remote": s.Core.RemoteBackupStatus(), "ServiceNames": ServiceNames(s.Cfg)})
 }
 
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {

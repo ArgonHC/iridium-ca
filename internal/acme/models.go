@@ -106,6 +106,7 @@ type Order struct {
 	Error       *Problem     `json:"error,omitempty"`
 	CertID      string       `json:"cert_id,omitempty"`
 	Created     time.Time    `json:"created"`
+	Replaces    string       `json:"replaces,omitempty"`
 }
 
 // Authz is an ACME authorization.

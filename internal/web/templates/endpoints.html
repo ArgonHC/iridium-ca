@@ -1,0 +1,51 @@
+{{define "content"}}
+<div class="page-head"><h1>Endpoints</h1>
+  <form method="post" action="/endpoints/check"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Check all now</button></form></div>
+<p class="muted small">Iridium connects to these services every 6 hours and compares the certificate they serve with its inventory. This finds certificates that were renewed in Iridium but never installed (e.g. on a NAS), expiring and revoked certificates, and certificates from other CAs.</p>
+<div class="card flush">
+<table class="data">
+  <thead><tr><th>Endpoint</th><th>Status</th><th>Served certificate</th><th>Checked</th><th></th></tr></thead>
+  <tbody>{{range .Data.List}}<tr>
+    <td><strong>{{if .Label}}{{.Label}}{{else}}{{.Host}}{{end}}</strong><div class="tiny muted mono">{{.Addr}}{{with .ServerName}} · SNI {{.}}{{end}}</div></td>
+    <td><span class="badge {{if .Problem}}{{if eq .Status "expiring"}}warn{{else}}bad{{end}}{{else}}ok{{end}}">{{.Status}}</span><div class="small">{{.Detail}}</div>
+      {{if .NewestID}}<a class="small" href="/certs/{{.NewestID}}">newest certificate</a>{{end}}</td>
+    <td class="small">{{if .CertID}}<a href="/certs/{{.CertID}}">{{.Subject}}</a>{{else}}{{.Subject}}{{end}}<div class="tiny muted">{{.Issuer}}{{if not .NotAfter.IsZero}} · until {{date .NotAfter}}{{end}}</div></td>
+    <td class="small nowrap">{{datetime .LastCheck}}</td>
+    <td class="right">{{if $.Can "policy"}}<form method="post" action="/endpoints/{{.ID}}/delete" data-confirm="Stop monitoring {{.Addr}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Remove</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="muted">No endpoints yet. Add one below or scan your network.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if .Can "policy"}}
+<div class="grid two">
+<section class="card">
+  <h2>Add endpoint</h2>
+  <form method="post" action="/endpoints" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Host<input name="host" required placeholder="titanium.example.internal or 192.168.10.250"></label>
+    <label class="field">Port<input name="port" type="number" value="443" min="1" max="65535"></label>
+    <label class="field">Name to check (SNI) <span class="muted small">(optional; defaults to the host)</span><input name="sni"></label>
+    <label class="field">Label<input name="label" placeholder="QNAP"></label>
+    <button class="btn primary">Add and check</button>
+  </form>
+  <p class="tiny muted">Typical ports: 443 web, 8006 Proxmox VE, 8007 PBS, 5001 Synology, 8443/9443 appliances.</p>
+</section>
+<section class="card">
+  <h2>Scan the network</h2>
+  <form method="post" action="/endpoints/discover" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">Network (up to /22)<input name="cidr" required placeholder="192.168.10.0/24" value="{{.Data.Scanned}}"></label>
+    <label class="field">Ports<input name="ports" value="{{range $i, $p := .Data.Ports}}{{if $i}}, {{end}}{{$p}}{{end}}"></label>
+    <button class="btn" data-confirm="Scan this network for TLS services? This takes up to a minute.">Scan</button>
+  </form>
+  {{if .Data.Discovered}}
+  <table class="data compact"><thead><tr><th>Found</th><th>Certificate</th><th></th></tr></thead><tbody>
+  {{range .Data.Found}}<tr>
+    <td class="small mono">{{.Host}}:{{.Port}}</td>
+    <td class="small">{{.Subject}} <span class="badge {{if .Iridium}}ok{{else}}neutral{{end}}">{{if .Iridium}}Iridium{{else}}{{.Issuer}}{{end}}</span><div class="tiny muted">until {{date .NotAfter}}</div></td>
+    <td class="right">{{if .Known}}<span class="tiny muted">monitored</span>{{else}}<form method="post" action="/endpoints"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="host" value="{{.Host}}"><input type="hidden" name="port" value="{{.Port}}"><button class="btn small">Monitor</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td class="muted small">No TLS services found.</td></tr>{{end}}</tbody></table>
+  {{end}}
+</section>
+</div>
+{{end}}
+{{end}}

@@ -3,6 +3,7 @@ package pki
 import (
 	"bytes"
 	"crypto"
+	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -399,4 +400,14 @@ func ParseCRL(data []byte) (*x509.RevocationList, error) {
 		der = b.Bytes
 	}
 	return x509.ParseRevocationList(der)
+}
+
+// PEMPrivateKeyPKCS1 encodes an RSA key in the traditional PKCS#1 form
+// ("BEGIN RSA PRIVATE KEY") that many appliances require. Other key types
+// fall back to PKCS#8.
+func PEMPrivateKeyPKCS1(k crypto.Signer) ([]byte, error) {
+	if rk, ok := k.(*rsa.PrivateKey); ok {
+		return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rk)}), nil
+	}
+	return PEMPrivateKey(k)
 }

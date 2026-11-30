@@ -355,7 +355,7 @@ func (c *Core) Renew(a Actor, certID string, keyType string, revokeOld bool) (*I
 	}
 	in := IssueInput{TenantID: old.TenantID, CAID: old.IssuerID, ProfileID: old.ProfileID, CommonName: old.CommonName,
 		Names: stripSANPrefixes(old.SANs), Source: "renew", RenewedFrom: old.ID}
-	if ca, err := c.CA(old.IssuerID); err != nil || ca.Status != StatusActive {
+	if ca, err := c.CA(old.IssuerID); err != nil || ca.Status != StatusActive || (ca.Kind == KindRoot && !ca.IssuesLeaves) {
 		if cas := c.IssuingCAs(old.TenantID); len(cas) > 0 {
 			in.CAID = cas[0].ID
 		}

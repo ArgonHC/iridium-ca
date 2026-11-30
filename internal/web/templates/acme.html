@@ -1,6 +1,17 @@
 {{define "content"}}
 <div class="page-head"><h1>ACME</h1></div>
 <p class="muted">Each ACME directory issues from one CA with one profile. Clients must trust the root first, because the directory itself is served over HTTPS by Iridium.</p>
+<section class="card">
+  <h2>Test reachability</h2>
+  <p class="small muted">Checks from this server what HTTP-01 validation will see: DNS resolution and port {{.Data.HTTPPort}} of the client.</p>
+  <form method="post" action="/acme/probe" class="row">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input name="host" value="{{.Data.ProbeHost}}" placeholder="pve.example.internal" required>
+    <button class="btn">Test</button>
+  </form>
+  {{with .Data.Probe}}<div class="probe {{if .OK}}ok{{end}}">{{range .Lines}}{{.}}
+{{end}}</div>{{end}}
+</section>
 {{range .Data.Provs}}{{$p := .P}}
 <section class="card">
   <div class="page-head">
@@ -31,6 +42,12 @@
         <td class="right">{{if eq .Status "valid"}}<form method="post" action="/acme/accounts/{{.ID}}/deactivate" data-confirm="Deactivate this account?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Deactivate</button></form>{{end}}</td></tr>{{else}}<tr><td class="muted small">none yet</td></tr>{{end}}</tbody></table>
     </div>
   </div>
+  <details {{if .Events}}open{{end}}><summary class="small">Recent problems ({{len .Events}})</summary>
+    <table class="data compact diag"><tbody>{{range .Events}}<tr>
+      <td class="nowrap tiny muted">{{datetime .Time}}{{with .IP}}<br>{{.}}{{end}}</td>
+      <td class="small"><code>{{trimPrefix .Type "urn:ietf:params:acme:error:"}}</code> {{.Detail}}{{with .Hint}}<div class="hint">{{.}}</div>{{end}}<div class="tiny muted mono">{{.Path}}</div></td>
+    </tr>{{else}}<tr><td class="muted small">No problems since the last restart.</td></tr>{{end}}</tbody></table>
+  </details>
 </section>
 {{end}}
 <section class="card">

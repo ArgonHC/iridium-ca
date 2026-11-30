@@ -1,0 +1,142 @@
+# End-to-end interoperability with real ACME clients. Runs Iridium on the
+# runner and obtains certificates with certbot, acme.sh, lego, Caddy and
+# Traefik, each with its own External Account Binding.
+name: ACME interop
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interop:
+    runs-on: ubuntu-24.04
+    env:
+      DIR: https://iridium.test:9443/acme/system/ci/directory
+      API: https://iridium.test:8443/api/v1
+      ROOT: /usr/local/share/ca-certificates/iridium-ci.crt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and configure Iridium
+        run: |
+          make build
+          echo "127.0.0.1 iridium.test client.test" | sudo tee -a /etc/hosts
+          sudo apt-get update -qq && sudo apt-get install -y -qq socat certbot jq
+          mkdir -p /tmp/ir/data /tmp/ir/creds && chmod 700 /tmp/ir/data
+          cat > /tmp/ir/iridium.toml <<'TOML'
+          [server]
+          pki_host = "iridium.test"
+          data_dir = "/tmp/ir/data"
+          admin_listen = "127.0.0.1:8443"
+          acme_listen = "127.0.0.1:9443"
+          repo_listen = "127.0.0.1:8080"
+          app_key_file = "/tmp/ir/creds/iridium-app-key"
+          [backup]
+          dir = "/tmp/ir/backups"
+          [acme]
+          allow_loopback = true
+          TOML
+          IR="./iridium --config /tmp/ir/iridium.toml"
+          $IR gen-app-key --output /tmp/ir/creds/iridium-app-key
+          IRIDIUM_ADMIN_PASSWORD='Interop-Test-Pass-42' IRIDIUM_UNSEAL_PASSPHRASE='interop unseal passphrase' IRIDIUM_ROOT_PASSPHRASE='interop root passphrase' \
+            $IR setup --admin admin --org "Interop" --yes < /dev/null
+          IRIDIUM_UNSEAL_SECRET='interop unseal passphrase' $IR keyslot add-credential --plain --output /tmp/ir/creds/iridium-unseal
+          $IR token create --user admin --name ci > /tmp/ir/token
+          CREDENTIALS_DIRECTORY=/tmp/ir/creds nohup $IR serve > /tmp/ir/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sk https://127.0.0.1:8443/healthz | grep -q unsealed && break; sleep 1; done
+          curl -sk https://127.0.0.1:8443/healthz
+          curl -fsS http://127.0.0.1:8080/ca/system/system-root.pem | sudo tee "$ROOT" > /dev/null
+          sudo update-ca-certificates
+          TOKEN=$(cat /tmp/ir/token)
+          curl -fsS -H "Authorization: Bearer $TOKEN" -X POST "$API/acme/directories" \
+            -d '{"name":"CI","slug":"ci","validity_days":30}'
+      - name: certbot
+        run: |
+          EAB=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" -X POST "$API/acme/directories/ci/eab" -d '{"label":"certbot"}')
+          sudo REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt certbot certonly --standalone --non-interactive --agree-tos \
+            -m ci@example.com --no-eff-email -d client.test --server "$DIR" \
+            --eab-kid "$(echo "$EAB" | jq -r .eab_kid)" --eab-hmac-key "$(echo "$EAB" | jq -r .eab_hmac_key)"
+          sudo openssl verify -CAfile "$ROOT" -untrusted /etc/letsencrypt/live/client.test/chain.pem /etc/letsencrypt/live/client.test/cert.pem
+      - name: acme.sh
+        run: |
+          EAB=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" -X POST "$API/acme/directories/ci/eab" -d '{"label":"acme.sh"}')
+          git clone --depth 1 https://github.com/acmesh-official/acme.sh /tmp/acme.sh
+          cd /tmp/acme.sh
+          sudo ./acme.sh --home /tmp/acmesh-home --register-account --server "$DIR" --ca-bundle "$ROOT" -m ci@example.com \
+            --eab-kid "$(echo "$EAB" | jq -r .eab_kid)" --eab-hmac-key "$(echo "$EAB" | jq -r .eab_hmac_key)"
+          sudo ./acme.sh --home /tmp/acmesh-home --issue --standalone -d client.test --server "$DIR" --ca-bundle "$ROOT" --keylength ec-256
+      - name: lego
+        run: |
+          go install github.com/go-acme/lego/v4/cmd/lego@latest
+          EAB=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" -X POST "$API/acme/directories/ci/eab" -d '{"label":"lego"}')
+          sudo LEGO_CA_CERTIFICATES="$ROOT" "$(go env GOPATH)/bin/lego" --server "$DIR" --email ci@example.com --accept-tos \
+            --eab --kid "$(echo "$EAB" | jq -r .eab_kid)" --hmac "$(echo "$EAB" | jq -r .eab_hmac_key)" \
+            --domains client.test --http --path /tmp/lego run
+      - name: Caddy
+        run: |
+          EAB=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" -X POST "$API/acme/directories/ci/eab" -d '{"label":"caddy"}')
+          mkdir -p /tmp/caddy
+          cat > /tmp/caddy/Caddyfile <<CADDY
+          {
+            email ci@example.com
+            acme_ca $DIR
+            acme_ca_root /root.pem
+            acme_eab {
+              key_id $(echo "$EAB" | jq -r .eab_kid)
+              mac_key $(echo "$EAB" | jq -r .eab_hmac_key)
+            }
+          }
+          client.test {
+            respond "ok"
+          }
+          CADDY
+          docker run -d --name caddy --network host --add-host iridium.test:127.0.0.1 --add-host client.test:127.0.0.1 \
+            -v /tmp/caddy/Caddyfile:/etc/caddy/Caddyfile -v "$ROOT":/root.pem:ro caddy:2
+          for i in $(seq 1 60); do curl -fsS --cacert "$ROOT" https://client.test/ && break; sleep 2; done
+          curl -fsS --cacert "$ROOT" https://client.test/ || { docker logs caddy; exit 1; }
+          docker rm -f caddy
+      - name: Traefik
+        run: |
+          EAB=$(curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" -X POST "$API/acme/directories/ci/eab" -d '{"label":"traefik"}')
+          mkdir -p /tmp/traefik && touch /tmp/traefik/acme.json && chmod 600 /tmp/traefik/acme.json
+          cat > /tmp/traefik/traefik.yml <<YML
+          entryPoints:
+            web: {address: ":80"}
+            websecure: {address: ":443"}
+          providers:
+            file: {filename: /etc/traefik/dynamic.yml}
+          certificatesResolvers:
+            iridium:
+              acme:
+                caServer: $DIR
+                email: ci@example.com
+                storage: /acme.json
+                eab:
+                  kid: $(echo "$EAB" | jq -r .eab_kid)
+                  hmacEncoded: $(echo "$EAB" | jq -r .eab_hmac_key)
+                httpChallenge: {entryPoint: web}
+          YML
+          cat > /tmp/traefik/dynamic.yml <<'YML'
+          http:
+            routers:
+              client:
+                rule: Host(`client.test`)
+                entryPoints: [websecure]
+                service: noop@internal
+                tls: {certResolver: iridium}
+          YML
+          docker run -d --name traefik --network host --add-host iridium.test:127.0.0.1 --add-host client.test:127.0.0.1 \
+            -e LEGO_CA_CERTIFICATES=/root.pem -v "$ROOT":/root.pem:ro -v /tmp/traefik/traefik.yml:/etc/traefik/traefik.yml \
+            -v /tmp/traefik/dynamic.yml:/etc/traefik/dynamic.yml -v /tmp/traefik/acme.json:/acme.json traefik:v3
+          for i in $(seq 1 60); do grep -q '"certificate"' /tmp/traefik/acme.json 2>/dev/null && break; sleep 2; done
+          grep -q '"certificate"' /tmp/traefik/acme.json || { docker logs traefik; exit 1; }
+          docker rm -f traefik
+      - name: Inventory and logs
+        if: always()
+        run: |
+          curl -fsS -H "Authorization: Bearer $(cat /tmp/ir/token)" "$API/certs?limit=50" | jq '.total, [.certificates[] | {common_name, source, status}]' || true
+          tail -n 100 /tmp/ir/serve.log

@@ -40,6 +40,11 @@ type Config struct {
 
 	SessionIdleMinutes int
 	SessionMaxHours    int
+	// AltNames are extra DNS names for Iridium's own TLS certificate, e.g. the
+	// old host name after a rename.
+	AltNames []string
+	// AuditSyslog forwards audit entries and checkpoints, e.g. "udp://192.168.1.10:514".
+	AuditSyslog string
 }
 
 // Defaults returns a configuration with all defaults applied.
@@ -134,14 +139,14 @@ func (c *Config) apply(vals map[string]any) error {
 		"server.admin_listen": &c.AdminListen, "server.acme_listen": &c.ACMEListen, "server.repo_listen": &c.RepoListen,
 		"server.admin_base_url": &c.AdminBaseURL, "server.acme_base_url": &c.ACMEBaseURL, "server.repo_base_url": &c.RepoBaseURL,
 		"server.tls_cert_file": &c.TLSCertFile, "server.tls_key_file": &c.TLSKeyFile,
-		"server.app_key_file": &c.AppKeyFile, "log.level": &c.LogLevel, "backup.dir": &c.BackupDir,
+		"server.app_key_file": &c.AppKeyFile, "log.level": &c.LogLevel, "backup.dir": &c.BackupDir, "audit.syslog": &c.AuditSyslog,
 	}
 	ints := map[string]*int{
 		"acme.http01_port": &c.ACMEHTTP01Port, "backup.keep": &c.BackupKeep, "backup.hour": &c.BackupHour,
 		"session.idle_minutes": &c.SessionIdleMinutes, "session.max_hours": &c.SessionMaxHours,
 	}
 	bools := map[string]*bool{"acme.allow_loopback": &c.ACMEAllowLoopback}
-	lists := map[string]*[]string{"acme.dns_resolvers": &c.ACMEDNSResolvers}
+	lists := map[string]*[]string{"acme.dns_resolvers": &c.ACMEDNSResolvers, "server.alt_names": &c.AltNames}
 	for k, v := range vals {
 		switch {
 		case str[k] != nil:

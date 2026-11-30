@@ -64,6 +64,9 @@ Maintenance (stop the service first: systemctl stop iridium)
   keyslot add-credential     create a systemd-creds unseal credential (auto-unseal)
   keyslot remove ID          remove a credential slot (disables that auto-unseal credential)
   gen-app-key [--output F]   generate a random 32-byte key (hex)
+  token create --user NAME --name LABEL [--days N]
+                             create an API token (printed once)
+  check-name NAME            check whether NAME is a good pki_host
 
 Offline root (air-gapped machine, no configuration needed)
   offline init --dir D ...   create an offline root vault
@@ -90,7 +93,7 @@ func Main(args []string) int {
 	}
 	rest := global.Args()
 	cmd, rest := rest[0], rest[1:]
-	if len(rest) > 0 && (cmd == "backup" || cmd == "user" || cmd == "audit" || cmd == "keyslot" || cmd == "offline") {
+	if len(rest) > 0 && (cmd == "backup" || cmd == "user" || cmd == "audit" || cmd == "keyslot" || cmd == "offline" || cmd == "token") {
 		cmd, rest = cmd+" "+rest[0], rest[1:]
 	}
 	ctx := &cmdCtx{cfgPath: *cfgPath}
@@ -133,6 +136,7 @@ func init() {
 		"user unlock": cmdUserAction("enable"), "user add-super-admin": cmdAddSuperAdmin,
 		"audit verify": cmdAuditVerify, "keyslot list": cmdKeyslotList, "keyslot add-credential": cmdKeyslotAddCredential,
 		"keyslot remove": cmdKeyslotRemove, "is-setup": cmdIsSetup,
+		"token create": cmdTokenCreate, "check-name": cmdCheckName,
 		"offline init": cmdOfflineInit, "offline inspect-csr": cmdOfflineInspect, "offline sign": cmdOfflineSign,
 		"offline revoke": cmdOfflineRevoke, "offline crl": cmdOfflineCRL, "offline list": cmdOfflineList,
 	}
@@ -304,6 +308,16 @@ func cmdSetup(c *cmdCtx, args []string) error {
 		return errors.New("this installation is already initialised")
 	}
 	interactive := isTerminal(os.Stdin.Fd())
+	if warns := pkiHostWarnings(c.cfg.PKIHost); len(warns) > 0 {
+		fmt.Fprintf(os.Stderr, "\nWarnings about server.pki_host = %q:\n", c.cfg.PKIHost)
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, "  - "+w)
+		}
+		fmt.Fprintln(os.Stderr, "The name is written into every certificate (CRL and AIA URLs) and cannot be changed later.\nChange it in "+c.cfgPath+" now if needed.")
+		if interactive && !strings.EqualFold(readLine("Continue with this name? (yes/no)", "no"), "yes") {
+			return errors.New("aborted: edit server.pki_host and run setup again")
+		}
+	}
 	if interactive {
 		fmt.Fprintf(os.Stderr, "\nIridium setup for %s\n\n", c.cfg.PKIHost)
 		fmt.Fprintln(os.Stderr, "Topologies:\n  two-tier     online root (separate passphrase) + issuing CA  [recommended]\n  offline-root root lives on an air-gapped machine ('iridium offline'); import it later\n  single-tier  one CA signs leaves directly (labs only)")
@@ -833,6 +847,7 @@ func cmdKeyslotAddCredential(c *cmdCtx, args []string) error {
 	fs := newFlags("keyslot add-credential")
 	out := fs.String("output", "/etc/iridium/credentials/iridium-unseal.cred", "encrypted credential to write")
 	withKey := fs.String("with-key", "auto", "systemd-creds --with-key value: tpm2, host+tpm2, host or auto")
+	plain := fs.Bool("plain", false, "write the raw secret (hex) instead of a systemd-creds credential (tests, containers)")
 	label := fs.String("label", "systemd credential", "slot label")
 	akf := fs.String("app-key-file", "", "app key file")
 	if err := fs.Parse(args); err != nil {
@@ -856,6 +871,13 @@ func cmdKeyslotAddCredential(c *cmdCtx, args []string) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(*out), 0o700); err != nil {
 		return err
+	}
+	if *plain {
+		if err := os.WriteFile(*out, []byte(hex.EncodeToString(raw)+"\n"), 0o600); err != nil {
+			return err
+		}
+		fmt.Printf("raw unseal credential written to %s (protect it like the passphrase)\n", *out)
+		return nil
 	}
 	cmd := exec.Command("systemd-creds", "encrypt", "--name=iridium-unseal", "--with-key="+*withKey, "-", *out)
 	cmd.Stdin = strings.NewReader(hex.EncodeToString(raw))
@@ -1001,6 +1023,19 @@ func cmdDoctor(c *cmdCtx, args []string) error {
 	if _, err := exec.LookPath("systemd-creds"); err == nil {
 		err := exec.Command("systemd-creds", "has-tpm2", "--quiet").Run()
 		report(true, true, "TPM2 available for auto-unseal: %v", err == nil)
+	}
+	for _, w := range pkiHostWarnings(cfg.PKIHost) {
+		report(false, true, "pki_host: %s", w)
+	}
+	if virt := containerType(); virt != "" {
+		report(true, true, "running in a %s container", virt)
+		if ok, detail := sandboxWorks(); !ok {
+			report(false, false, "systemd sandboxing does not work here (%s): enable nesting (Proxmox: pct set <ID> --features nesting=1) or keep /etc/systemd/system/iridium.service.d/lxc.conf", detail)
+		}
+	}
+	if st := co.Settings(); st.RemoteURL != "" {
+		rs := co.RemoteBackupStatus()
+		report(!rs.LastSuccess.IsZero() && now.Sub(rs.LastSuccess) < 48*time.Hour, true, "remote backup copy: last success %s %s", rs.LastSuccess.Format("2006-01-02 15:04"), rs.LastError)
 	}
 	if !running {
 		for _, l := range []struct{ name, addr string }{{"admin", cfg.AdminListen}, {"acme", cfg.ACMEListen}, {"repository", cfg.RepoListen}} {
@@ -1205,4 +1240,120 @@ func cmdOfflineList(c *cmdCtx, args []string) error {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", i.Serial, i.Subject, i.NotAfter.Format("2006-01-02"), st)
 	}
 	return tw.Flush()
+}
+
+// pkiHostWarnings lists problems with a pki_host value.
+func pkiHostWarnings(host string) []string {
+	var w []string
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	switch {
+	case h == "pki.example.internal":
+		w = append(w, "this is the example value from the template")
+	case net.ParseIP(h) != nil:
+		w = append(w, "an IP address: certificates and URLs break when the address changes; use a DNS name")
+	case !strings.Contains(h, "."):
+		w = append(w, "a single-label name: many clients cannot resolve it; use a full name like pki.home.arpa")
+	case strings.HasSuffix(h, ".local"):
+		w = append(w, ".local is reserved for mDNS (Bonjour/Avahi): macOS, iOS, many Linux desktops and partly Windows resolve it by multicast instead of DNS, so CRL downloads and the UI fail on some clients; prefer .internal, home.arpa or a subdomain you own")
+	case strings.HasSuffix(h, ".lan") || strings.HasSuffix(h, ".home") || strings.HasSuffix(h, ".corp"):
+		w = append(w, "an invented top-level domain; prefer .internal or home.arpa, which are reserved for private use")
+	}
+	if net.ParseIP(h) == nil && h != "" {
+		addrs, err := net.LookupHost(h)
+		if err != nil {
+			w = append(w, "the name does not resolve here yet: create a DNS record before issuing certificates")
+		} else if !isLocalAddr(addrs) {
+			w = append(w, fmt.Sprintf("the name resolves to %v, which is not an address of this machine", addrs))
+		}
+	}
+	return w
+}
+
+func isLocalAddr(addrs []string) bool {
+	ifaces, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		ip := net.ParseIP(a)
+		if ip == nil {
+			continue
+		}
+		if ip.IsLoopback() {
+			return true
+		}
+		for _, ia := range ifaces {
+			if n, ok := ia.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containerType() string {
+	if b, err := os.ReadFile("/run/systemd/container"); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	if out, err := exec.Command("systemd-detect-virt", "--container").Output(); err == nil {
+		if v := strings.TrimSpace(string(out)); v != "none" {
+			return v
+		}
+	}
+	return ""
+}
+
+// sandboxWorks starts a throw-away unit with the mount-namespace options of
+// iridium.service; it fails in LXC containers without nesting.
+func sandboxWorks() (bool, string) {
+	if os.Geteuid() != 0 {
+		return true, ""
+	}
+	if _, err := exec.LookPath("systemd-run"); err != nil {
+		return true, ""
+	}
+	out, err := exec.Command("systemd-run", "--quiet", "--wait", "--collect", "-p", "PrivateTmp=yes", "-p", "ProtectSystem=strict",
+		"-p", "ProtectHome=yes", "-p", "PrivateDevices=yes", "-p", "ProtectKernelTunables=yes", "/bin/true").CombinedOutput()
+	if err != nil {
+		return false, strings.TrimSpace(string(out)) + " " + err.Error()
+	}
+	return true, ""
+}
+
+func cmdCheckName(c *cmdCtx, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: iridium check-name NAME")
+	}
+	warns := pkiHostWarnings(args[0])
+	if len(warns) == 0 {
+		fmt.Println(args[0] + ": looks good")
+		return nil
+	}
+	for _, w := range warns {
+		fmt.Println("- " + w)
+	}
+	return errors.New("the name has problems")
+}
+
+func cmdTokenCreate(c *cmdCtx, args []string) error {
+	fs := newFlags("token create")
+	user := fs.String("user", "", "user the token acts as")
+	name := fs.String("name", "", "label of the token")
+	days := fs.Int("days", 0, "validity in days (0 = no expiry)")
+	akf := fs.String("app-key-file", "", "app key file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	co, done, err := c.openCore(*akf)
+	if err != nil {
+		return err
+	}
+	defer done()
+	u, err := co.UserByName(*user)
+	if err != nil {
+		return fmt.Errorf("user %q not found", *user)
+	}
+	tok, _, err := co.CreateAPIToken(cliActor, u.ID, *name, *days)
+	if err != nil {
+		return err
+	}
+	fmt.Println(tok)
+	return nil
 }

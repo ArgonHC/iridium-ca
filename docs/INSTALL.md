@@ -20,7 +20,7 @@ Plan about 30 minutes for the first installation.
 7. [Firewall](#7-firewall)
 8. [Issue your first certificate](#8-issue-your-first-certificate)
 9. [ACME: automatic certificates](#9-acme-automatic-certificates)
-10. [Notifications](#10-notifications)
+10. [Notifications and monitoring](#10-notifications-and-monitoring)
 11. [Tenants and users](#11-tenants-and-users)
 12. [Backup and restore](#12-backup-and-restore)
 13. [Updating](#13-updating)
@@ -58,6 +58,18 @@ years, for example `pki.home.arpa`, `pki.lab.example.com` or
 `ca.corp.internal`. Create a DNS record (A/AAAA) for it that points to the
 server before you start. Moving to a new server later is easy as long as the
 name stays the same.
+
+Avoid these names; the installer and `iridium setup` warn about them
+(`iridium check-name NAME` checks a name on its own):
+
+| Avoid | Why |
+|---|---|
+| `*.local` | reserved for mDNS (Bonjour/Avahi): macOS, iOS, many Linux desktops and partly Windows resolve it by multicast instead of your DNS server, so CRL downloads and the UI fail on some clients |
+| `*.lan`, `*.home`, `*.corp` | invented top-level domains that may become real or clash |
+| single labels (`pki`) or IP addresses | many clients cannot resolve them; an IP changes |
+
+Good choices: `pki.home.arpa` (RFC 8375), `pki.example.internal`
+(`.internal` is reserved for private use) or a subdomain of a domain you own.
 
 **2. The CA topology.**
 
@@ -139,15 +151,23 @@ Choose **one** of the following options.
 
 ### Option A — release archive (recommended)
 
-Replace `v0.1.0` with the latest release from the
+Replace `v0.2.0` with the latest release from the
 [releases page](https://github.com/ArgonHC/iridium-ca/releases) and `amd64`
 with `arm64` on ARM machines.
 
 ```bash
-VERSION=v0.1.0 ARCH=amd64
+VERSION=v0.2.0 ARCH=amd64
+BASE=https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION
 cd /tmp
-curl -fLO https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION/iridium-$VERSION-linux-$ARCH.tar.gz
-curl -fLO https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION/SHA256SUMS
+curl -fLO $BASE/iridium-$VERSION-linux-$ARCH.tar.gz
+curl -fLO $BASE/SHA256SUMS
+curl -fLO $BASE/SHA256SUMS.sig
+cat > release.pub <<'KEY'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAaTVy1j95dRBamfEpIgGC/+mgFEYwilI7uui8LKZnoTY=
+-----END PUBLIC KEY-----
+KEY
+openssl pkeyutl -verify -pubin -inkey release.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig   # Signature Verified Successfully
 sha256sum -c --ignore-missing SHA256SUMS          # must print: OK
 tar -xzf iridium-$VERSION-linux-$ARCH.tar.gz
 cd iridium-$VERSION-linux-$ARCH
@@ -160,10 +180,14 @@ sudo ./install.sh --pki-host pki.example.internal
 curl -fLO https://raw.githubusercontent.com/ArgonHC/iridium-ca/main/scripts/install.sh
 less install.sh                                    # read before you run it
 sudo bash install.sh --pki-host pki.example.internal            # latest release
-sudo bash install.sh --pki-host pki.example.internal --version v0.1.0
+sudo bash install.sh --pki-host pki.example.internal --version v0.2.0
 ```
 
-The script verifies the download against `SHA256SUMS`.
+The script checks the Ed25519 signature of `SHA256SUMS` (the public key is
+built into the script and published in `deploy/release-signing-key.pub`) and
+then the checksum of the archive. It refuses unsigned or tampered releases.
+If it reports "no published release found", the release build on GitHub has
+not finished (or failed): see the repository's *Actions* tab.
 
 ### Option C — build from source
 
@@ -185,7 +209,13 @@ sudo ./scripts/install.sh --pki-host pki.example.internal
 | `--binary PATH` | Install a binary you built or copied yourself |
 | `--non-interactive` | Do not run the setup wizard; run `sudo iridium setup` later |
 | `--no-start` | Do not enable/start the service |
-| `--force` | Continue on a distribution other than Debian 13 (unsupported) |
+| `--force` | Continue on a distribution other than Debian 13 (unsupported), or replace an installed version (normally `update.sh` does that) |
+| `--allow-unsigned` | Accept a release without `SHA256SUMS.sig` (only releases before v0.2.0) |
+
+In an LXC container without *nesting* the installer detects that systemd
+cannot build the service sandbox and installs a relaxed drop-in
+(`/etc/systemd/system/iridium.service.d/lxc.conf`), see
+[LXC containers](#lxc-containers-proxmox).
 
 ---
 
@@ -280,7 +310,31 @@ sudo iridium doctor
 Every client that should accept your certificates needs the root CA in its
 trust store. The CA page in the UI (**CAs › System Root › Trust this
 hierarchy**) shows ready-to-copy snippets with your URLs and fingerprint
-filled in. Always compare the fingerprint with the one from the setup.
+filled in, **ready-made installers** (Debian/Proxmox and Fedora/Bazzite shell
+scripts, a Windows PowerShell script, an Apple configuration profile and a
+Firefox `policies.json`) that check the fingerprint before installing, and a
+**QR code** for phones: it opens a small page in the repository
+(`http://<pki_host>/trust/<tenant>/<root>`) with the iOS profile and the
+Android certificate. Always compare the fingerprint with the one from the
+setup.
+
+Put **only the root** into the trust stores, never server certificates.
+
+**Fedora, Bazzite, RHEL** (on Bazzite `/etc` is writable, the commands work
+on the immutable system)
+
+```bash
+curl -fsSL http://pki.example.internal/ca/system/system-root.pem -o /tmp/iridium-root.pem
+openssl x509 -in /tmp/iridium-root.pem -noout -fingerprint -sha256
+sudo cp /tmp/iridium-root.pem /etc/pki/ca-trust/source/anchors/iridium-root.pem
+sudo update-ca-trust
+trust list | grep -A2 -i "root ca"
+```
+
+**Firefox, including the Flatpak on Bazzite**, keeps its own certificate
+store and ignores `/etc/pki/ca-trust`: *Settings › Privacy & Security ›
+Certificates › View Certificates › Authorities › Import*, tick *Trust this CA
+to identify websites*.
 
 **Debian, Ubuntu, Proxmox VE, Proxmox Backup Server**
 
@@ -390,6 +444,29 @@ the CRL is re-signed immediately.
 
 ---
 
+### Appliances: QNAP, Synology, FRITZ!Box, UniFi, TrueNAS, OPNsense …
+
+Many appliances accept only **RSA keys in the old PKCS#1 form**
+(`-----BEGIN RSA PRIVATE KEY-----`) and reject modern keys as "invalid
+private key". Choose the matching preset under *Issue certificate* (QNAP,
+Synology DSM, FRITZ!Box, UniFi OS, TrueNAS, OPNsense, pfSense, Home
+Assistant, "Printer, switch or other appliance"): Iridium then generates an
+RSA 2048 key, writes `privkey.pem` in PKCS#1 form (plus `privkey-pkcs8.pem`),
+adds a combined `<name>-fritzbox.pem` / `<name>-combined.pem` where a device
+wants one file, and puts the upload steps into `README.txt`.
+
+Add the device's DNS name **and** its IP address as names. Typical upload
+fields: certificate = `cert.pem`, private key = `privkey.pem`, intermediate =
+`chain.pem` (empty for a single-tier CA – leave the field empty then).
+
+QNAP: after the import, open the **HTTPS port** (QTS 5: 443, older: 8081), not
+`https://…:8080` – that is the HTTP port and gives `ERR_SSL_PROTOCOL_ERROR`.
+
+Appliances cannot renew themselves. Add them under **Endpoints** (section 10)
+so Iridium tells you when a renewed certificate was not uploaded.
+
+---
+
 ## 9. ACME: automatic certificates
 
 ACME clients request and renew certificates on their own, like with Let's
@@ -496,7 +573,26 @@ answer a challenge for an allowed name can then get a certificate.
 
 ---
 
-## 10. Notifications
+### Diagnosing ACME problems
+
+The ACME page shows **Recent problems** per directory: every error Iridium
+returned to a client (wrong EAB key, name not allowed, client network
+blocked …) and every failed challenge, with a hint what to do.
+**Test reachability** checks from the Iridium server exactly what HTTP-01
+validation will see for a host name: DNS resolution and port 80.
+
+### Renewal information (ARI) and forced renewals
+
+Iridium implements ACME Renewal Information (RFC 9773). Clients that support
+it (certbot 2.8+, lego, Caddy, Traefik, cert-manager) ask Iridium when to
+renew. On the certificate page, **Ask the ACME client to renew** (or the bulk
+action *Renew now* in the certificate list) makes these clients renew at
+their next check – useful after a key compromise or when you move to a new
+CA. Proxmox and acme.sh do not use ARI yet; they renew 30 days before expiry.
+
+---
+
+## 10. Notifications and monitoring
 
 Iridium warns before certificates, CAs and CRLs expire, by e-mail and
 webhooks (ntfy, Gotify, Slack, Discord, generic JSON with HMAC signature).
@@ -524,8 +620,38 @@ ACME hosts only alert when renewal fails.
    (system tenant; fires when Iridium has been sealed for 10 minutes after a
    restart).
 
+Further events:
+
+| Event | Reports |
+|---|---|
+| *Security events* | failed logins (5+), failed unseal attempts, new super admins, role and 2FA resets, certificates issued outside ACME, new API tokens, CA changes |
+| *Monitored endpoints with problems* | endpoints that serve an outdated, expiring, revoked or foreign certificate, or are unreachable for more than 2 hours |
+| *Backups missing or remote copies failing* | no local backup for 36 h, or the last remote copy is older than 48 h (system tenant) |
+| *Signed audit checkpoints* | every audit checkpoint (daily and every 1000 entries), as off-host tamper evidence (system tenant) |
+
 Rules are evaluated hourly; each certificate/threshold is reported once per
 channel, bundled into one message per run.
+
+### Endpoint monitoring
+
+Under **Endpoints** you list TLS services (host, port, optionally the name
+to check via SNI). Every 6 hours, or with *Check all now*, Iridium connects,
+reads the certificate the service actually presents and compares it with its
+inventory:
+
+| Status | Meaning |
+|---|---|
+| ok | the newest certificate from Iridium is deployed |
+| outdated | Iridium has a newer certificate for the same names that was never installed – typical for manually managed devices |
+| expiring / expired / revoked | the served certificate needs attention |
+| foreign | not issued by Iridium (shows the issuer) |
+| mismatch | the checked name is not in the certificate |
+| unreachable | no TLS handshake (wrong port, device off) |
+
+*Scan the network* probes a range (up to /22) on common TLS ports (443, 8006,
+8007, 8443, 5001, 9443) and lets you add what it finds with one click.
+
+
 
 ---
 
@@ -630,6 +756,18 @@ Unseal in the web UI.
 5. Unseal in the web UI, run `sudo iridium doctor`, and re-enable
    auto-unseal if you used it.
 
+### Remote copies (WebDAV)
+
+Under **System settings › Remote backup copy** you can enter a WebDAV
+folder, for example a Nextcloud folder
+(`https://cloud.example.internal/remote.php/dav/files/USER/iridium/`), a
+WebDAV share on a Synology/QNAP NAS or a Hetzner Storage Box. After every
+daily backup Iridium uploads a copy and keeps the configured number of remote
+copies. *Copy latest backup now* tests the target. The dashboard, `iridium
+doctor` and the *backup* notification event warn when the last remote copy is
+older than 48 hours. Targets with a certificate from Iridium itself are
+trusted automatically.
+
 ### Lost passphrase or 2FA
 
 - **Unseal passphrase lost**: unseal with the recovery key (the unseal page
@@ -680,6 +818,13 @@ only if the update migrated the data to a newer schema does it restore the
 pre-update backup (and asks first, because changes made since are lost).
 The last three releases are kept in `/opt/iridium/releases/`. Read the
 [CHANGELOG](../CHANGELOG.md) before major updates.
+
+**Updating from v0.1.0:** run `sudo /opt/iridium/update.sh` as usual. The
+v0.1.0 updater does not check release signatures yet; from v0.2.0 on,
+`update.sh` refuses releases without a valid signature. If v0.1.0 was
+installed from a self-built or hand-copied archive, download the v0.2.0
+archive and run `sudo /opt/iridium/update.sh --binary ./iridium` from the
+extracted folder.
 
 ---
 
@@ -752,6 +897,61 @@ location /crl/ { proxy_pass http://127.0.0.1:8080; }
 
 Set `repo_base_url` **before** you create CAs — the URLs are written into
 every certificate.
+
+### Migrating from single-tier to two-tier
+
+A single-tier CA keeps the root key online and signs with it directly. To
+move to a root + issuing CA hierarchy without breaking existing
+certificates, open **Certificate authorities › Migrate to a two-tier
+hierarchy** (shown when the tenant has a single-tier CA):
+
+1. Iridium creates a new root (protected by a new **root passphrase**) and
+   an issuing CA.
+2. The single-tier CA stops issuing; its certificates stay valid and its CRL
+   keeps being published until they expire.
+3. Optionally the ACME directories switch to the new issuing CA, so clients
+   move at their next renewal (use *Renew now* to speed this up), and
+   Iridium's own TLS certificate is re-issued from the new CA.
+4. Distribute the **new root** to all clients and keep the old one installed
+   until its last certificate has expired.
+
+**Changing the host name at the same time** (e.g. from `.local` to
+`.internal`): set the new `pki_host` in `/etc/iridium/iridium.toml` and the
+old one in `alt_names` *before* migrating, restart, and keep a DNS record for
+the old name pointing to Iridium until the old certificates have expired:
+
+```toml
+[server]
+pki_host  = "pki.example.internal"      # new name: used in all new certificates
+alt_names = ["iridium.example.local"]   # old name: still served for old CRL/AIA URLs
+```
+
+The repository answers under any name, so the CRL URLs inside old
+certificates keep working as long as their name resolves to this server.
+
+### Forward the audit log to syslog
+
+```toml
+[audit]
+syslog = "udp://192.168.1.10:514"   # or tcp://
+```
+
+Every audit entry and every signed checkpoint is then also sent to the remote
+syslog server (facility auth, tag `iridium-audit`). Entries written while the
+server is unreachable follow later. Checkpoints are made daily and every 1000
+entries; `iridium audit verify` compares the chain with them.
+
+### REST API and Prometheus
+
+Tokens for scripts and monitoring are created under **Account › API
+tokens**. The API (`/api/v1`) and the Prometheus endpoint (`/metrics`) are
+described in [API.md](API.md).
+
+### Language
+
+The web interface is available in English and German. Iridium follows the
+browser language; each user can pin a language under **Account ›
+Language**.
 
 ### DNS-01 with internal DNS
 
@@ -831,7 +1031,18 @@ command, start again. `backup create`, `doctor`, `audit verify` and
 
 **Browser shows a certificate warning** — the root is not trusted on that
 machine (section 6), or you use a name that is not in the service
-certificate. Names come from `pki_host` and the base URLs.
+certificate. Names come from `pki_host`, `alt_names` and the base URLs.
+Firefox (also the Flatpak on Bazzite) has its own store; import the root
+there. Check what the system trusts with `trust list` (Fedora/Bazzite) or
+`Get-ChildItem Cert:\LocalMachine\Root` (Windows).
+
+**`ERR_SSL_PROTOCOL_ERROR` on an appliance** (QNAP, NAS) — you opened
+`https://` on the HTTP port (QNAP 8080). Use the HTTPS port from the device
+settings, or toggle HTTPS off and on after replacing the certificate.
+
+**An appliance says "invalid private key"** — use its preset under *Issue
+certificate* (RSA key in PKCS#1 form, see section 8), or convert:
+`openssl rsa -in privkey.pem -traditional -out privkey-rsa.pem`.
 
 **Issuance or ACME returns "Iridium is sealed"** — unseal in the UI.
 
@@ -861,7 +1072,21 @@ change versions; it takes a backup and can roll back.
 
 Iridium runs in unprivileged Debian 13 containers. Enable *Options ›
 Features › nesting* (default for new containers) so the systemd sandboxing of
-the unit works; without it the service fails with `status=226/NAMESPACE`.
+the unit works; without it the service fails with `status=226/NAMESPACE`
+("Failed to set up mount namespacing: Permission denied"). On the Proxmox
+host:
+
+```bash
+pct set <CTID> --features nesting=1
+pct reboot <CTID>
+```
+
+`install.sh` tests this. If the sandbox cannot be created it installs
+`/etc/systemd/system/iridium.service.d/lxc.conf`, which turns the mount
+namespace options off, and tells you so. Delete that file after enabling
+nesting (`sudo rm …/lxc.conf && sudo systemctl daemon-reload && sudo
+systemctl restart iridium`); `iridium doctor` reports whether the sandbox
+works.
 
 The app key is normally encrypted with `systemd-creds` using the host key,
 which also works in containers. If encryption is not possible, the installer
@@ -905,6 +1130,10 @@ entries. Export as JSON Lines for your SIEM.
 | `http://<pki_host>/crl/<tenant>/<ca>.crl` | CRL (DER); `.crl.pem` |
 | `https://<pki_host>:9443/acme/<tenant>/<directory>/directory` | ACME directory |
 | `https://<pki_host>:8443/healthz` | health check (`{"status":"ok","state":"unsealed"}`) |
+| `http://<pki_host>/ca/<tenant>/<root>.mobileconfig` | Apple configuration profile of a root |
+| `http://<pki_host>/trust/<tenant>/<root>` | install page for phones (target of the QR code) |
+| `https://<pki_host>:8443/api/v1/…` | REST API (bearer token), see API.md |
+| `https://<pki_host>:8443/metrics` | Prometheus metrics (bearer token) |
 
 The system tenant's default CAs have the slugs `system-root` and
 `system-issuing-ca`.
@@ -918,6 +1147,7 @@ serve | setup | migrate | doctor | version
 backup create|list|verify|restore      recover-app-key      gen-app-key
 user list|reset-password|reset-2fa|unlock|add-super-admin
 audit verify       keyslot list|add-credential|remove
+token create       check-name
 offline init|inspect-csr|sign|revoke|crl|list
 ```
 

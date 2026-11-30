@@ -92,6 +92,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+p+"authz/{id}", s.wrap(s.authz))
 	mux.HandleFunc("POST "+p+"chal/{id}", s.wrap(s.challenge))
 	mux.HandleFunc("POST "+p+"cert/{id}", s.wrap(s.cert))
+	mux.HandleFunc("GET "+p+"renewal-info/{id}", s.wrap(s.renewalInfo))
 	return mux
 }
 
@@ -153,12 +154,15 @@ func (s *Server) wrap(h handlerFunc) http.HandlerFunc {
 		w.Header().Set("Replay-Nonce", s.nonces.issue())
 		w.Header().Add("Link", fmt.Sprintf("<%s/directory>;rel=\"index\"", base))
 		if len(prov.SourceCIDRs) > 0 && !pki.IPAllowed(net.ParseIP(remoteIP(r)), prov.SourceCIDRs) {
-			writeProblem(w, problem("unauthorized", "this ACME directory is not available from your network", http.StatusForbidden))
+			p := problem("unauthorized", "this ACME directory is not available from your network", http.StatusForbidden)
+			recordEvent(prov.ID, DiagEvent{IP: remoteIP(r), Path: r.URL.Path, Type: p.Type, Detail: p.Detail})
+			writeProblem(w, p)
 			return
 		}
 		c := &reqCtx{w: w, r: r, prov: prov, tenant: t, base: base}
 		if r.Method == http.MethodPost {
 			if p := s.authenticate(c); p != nil {
+				recordEvent(prov.ID, DiagEvent{IP: remoteIP(r), Path: r.URL.Path, Type: p.Type, Detail: p.Detail})
 				writeProblem(w, p)
 				return
 			}
@@ -168,6 +172,7 @@ func (s *Server) wrap(h handlerFunc) http.HandlerFunc {
 			if p.Status == 0 {
 				p.Status = http.StatusBadRequest
 			}
+			recordEvent(prov.ID, DiagEvent{IP: remoteIP(r), Path: r.URL.Path, Type: p.Type, Detail: p.Detail})
 			writeProblem(w, p)
 			return
 		}
@@ -263,7 +268,7 @@ func (s *Server) directory(c *reqCtx) (int, any, *Problem) {
 	meta := map[string]any{"externalAccountRequired": c.prov.RequireEAB, "website": s.Core.Cfg.AdminBaseURL}
 	return 200, map[string]any{
 		"newNonce": c.url("new-nonce"), "newAccount": c.url("new-account"), "newOrder": c.url("new-order"),
-		"revokeCert": c.url("revoke-cert"), "keyChange": c.url("key-change"), "meta": meta,
+		"revokeCert": c.url("revoke-cert"), "keyChange": c.url("key-change"), "renewalInfo": c.url("renewal-info"), "meta": meta,
 	}, nil
 }
 
@@ -441,6 +446,7 @@ func (s *Server) newOrder(c *reqCtx) (int, any, *Problem) {
 		Identifiers []Identifier `json:"identifiers"`
 		NotBefore   string       `json:"notBefore"`
 		NotAfter    string       `json:"notAfter"`
+		Replaces    string       `json:"replaces"`
 	}
 	if err := json.Unmarshal(c.payload, &req); err != nil || len(req.Identifiers) == 0 {
 		return 0, nil, problem("malformed", "newOrder needs identifiers", 400)
@@ -457,9 +463,20 @@ func (s *Server) newOrder(c *reqCtx) (int, any, *Problem) {
 	if !s.Core.Keys.Unsealed() {
 		return 0, nil, problem("serverInternal", "the CA is sealed; try again later", 503)
 	}
+	var replaces string
+	if req.Replaces != "" {
+		old, p := s.lookupARI(c, req.Replaces)
+		if p != nil {
+			return 0, nil, p
+		}
+		if old.ACMEAccountID != "" && old.ACMEAccountID != c.account.ID {
+			return 0, nil, problem("unauthorized", "the replaced certificate belongs to another account", 403)
+		}
+		replaces = old.ID
+	}
 	now := time.Now().UTC()
 	order := Order{ID: newID(), TenantID: c.prov.TenantID, ProvID: c.prov.ID, AccountID: c.account.ID, Status: "pending",
-		Expires: now.Add(24 * time.Hour), Created: now}
+		Expires: now.Add(24 * time.Hour), Created: now, Replaces: replaces}
 	seen := map[string]bool{}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -696,6 +713,7 @@ func (s *Server) runValidation(prov Provisioner, a Authz, ch Challenge, keyAuth 
 	outcome, detail := "success", ""
 	if err != nil {
 		outcome, detail = "failure", err.Error()
+		recordEvent(prov.ID, DiagEvent{Path: ch.Type + " " + a.Identifier.Value, Type: "urn:ietf:params:acme:error:" + problemTypeFor(ch.Type, err), Detail: detail})
 	}
 	s.Core.Audit(actor, "acme.challenge.validate", "acme_challenge", ch.ID, outcome, map[string]any{"tenant": prov.TenantID,
 		"type": ch.Type, "identifier": a.Identifier.Value, "error": detail})
@@ -762,7 +780,7 @@ func (s *Server) finalize(c *reqCtx) (int, any, *Problem) {
 	s.Core.DB.Update(func(tx *store.Tx) error { return tx.Put(tOrder, o.ID, o) })
 	s.mu.Unlock()
 	res, err := s.Core.Issue(c.actor(), core.IssueInput{TenantID: c.prov.TenantID, CAID: c.prov.CAID, ProfileID: c.prov.ProfileID,
-		CSR: pki.PEMCSR(der), Names: names, Days: c.prov.ValidityDays, Source: "acme", ACMEAccountID: c.account.ID})
+		CSR: pki.PEMCSR(der), Names: names, Days: c.prov.ValidityDays, Source: "acme", ACMEAccountID: c.account.ID, RenewedFrom: o.Replaces})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {

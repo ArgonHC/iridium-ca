@@ -30,6 +30,28 @@
   <p class="muted small">These come from /etc/iridium/iridium.toml. URLs are embedded in issued certificates: do not change the PKI host after issuing.</p>
 </section>
 </div>
+<div class="grid two">
+<section class="card">
+  <h2>Remote backup copy (WebDAV)</h2>
+  <p class="small muted">After every daily backup Iridium uploads a copy, e.g. to Nextcloud (<code>https://cloud.example/remote.php/dav/files/USER/iridium/</code>), a NAS WebDAV share or a Hetzner Storage Box. Backups are encrypted with your master key.</p>
+  {{with .Data.Remote}}<p class="small">{{if not .LastSuccess.IsZero}}<span class="badge ok">last copy {{datetime .LastSuccess}}</span> {{.LastFile}}{{else}}<span class="badge neutral">no copy yet</span>{{end}}
+    {{with .LastError}}<br><span class="warn-text">last error: {{.}}</span>{{end}}</p>{{end}}
+  <form method="post" action="/settings/remote-backup" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">WebDAV folder URL <span class="muted small">(empty = disabled)</span><input name="url" value="{{$s.RemoteURL}}" placeholder="https://nas.example.internal/webdav/iridium/"></label>
+    <label class="field">Username<input name="user" value="{{$s.RemoteUser}}" autocomplete="off"></label>
+    <label class="field">Password <span class="muted small">(empty = keep)</span><input name="password" type="password" autocomplete="new-password"></label>
+    <label class="field">Keep remote copies<input name="keep" type="number" min="0" max="365" value="{{if $s.RemoteKeep}}{{$s.RemoteKeep}}{{else}}30{{end}}"></label>
+    <button class="btn">Save remote target</button>
+  </form>
+  {{if $s.RemoteURL}}<form method="post" action="/settings/remote-backup/run"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small">Copy latest backup now</button></form>{{end}}
+</section>
+<section class="card">
+  <h2>Iridium's own TLS certificate</h2>
+  <p class="small muted">Issued from the system issuing CA for {{join .Data.ServiceNames ", "}} and renewed automatically 30 days before expiry. Extra names (e.g. an old host name) come from <code>server.alt_names</code>.</p>
+  <form method="post" action="/settings/service-tls" data-confirm="Re-issue Iridium's TLS certificate now?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Re-issue now</button></form>
+</section>
+</div>
 <form method="post" action="/settings" class="card form-grid">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <h2 class="span2">E-mail (SMTP relay)</h2>

@@ -15,6 +15,21 @@ prefer otherwise.
 
 Only the latest release receives security fixes until 1.0.
 
+## Verifying releases
+
+Every release contains `SHA256SUMS` and `SHA256SUMS.sig`, an Ed25519
+signature made by the release workflow with a key that exists only as a
+GitHub secret. The public key is `deploy/release-signing-key.pub` and is built
+into `install.sh` and `update.sh`, which refuse unsigned or tampered releases:
+
+```bash
+openssl pkeyutl -verify -pubin -inkey release-signing-key.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Releases also carry an SPDX SBOM and GitHub build provenance
+(`gh attestation verify iridium-*.tar.gz --repo ArgonHC/iridium-ca`).
+
 ## Security model in brief
 
 Iridium protects CA private keys and the right to use them.
@@ -27,7 +42,8 @@ Iridium protects CA private keys and the right to use them.
 | Master key | Unlocked with the unseal passphrase, the recovery key or an optional TPM2-bound systemd credential |
 | Login | PBKDF2-SHA256 password hashes, mandatory TOTP for administrators, back-off on failures |
 | Web UI | CSP without inline code, CSRF token plus origin checks, `__Host-` session cookie, HSTS |
-| Audit trail | HMAC hash chain; daily signed checkpoints in the journal |
+| Audit trail | HMAC hash chain; signed checkpoints daily and every 1000 entries, optionally forwarded to syslog and notification channels |
+| API | bearer tokens bound to a user and role, stored as SHA-256 hashes, rate-limited, audited |
 | Service | Unprivileged user, hardened systemd unit, secrets via systemd credentials |
 
 ### What Iridium does not protect against

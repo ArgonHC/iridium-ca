@@ -7,6 +7,13 @@
   <a class="stat neutral" href="/certs?status=revoked"><span class="num">{{.Data.Stats.Revoked}}</span><span>Revoked</span></a>
   <div class="stat neutral"><span class="num">{{.Data.Stats.ACMEIssued30d}}</span><span>ACME issued (30 days)</span></div>
 </div>
+{{range .Data.Warnings}}<p class="flash warn small">{{.}}</p>{{end}}
+<section class="card">
+  <h2>Expiries in the next 12 weeks</h2>
+  <div class="timeline">{{range $i, $n := .Data.Timeline}}<div class="bar {{if lt $i 2}}warn{{end}}" data-h="{{index $.Data.TimelineH $i}}" title="{{$n}} certificates"><span>{{if $n}}{{$n}}{{end}}</span></div>{{end}}</div>
+  <div class="timeline-labels">{{range .Data.TimelineLabels}}<span>{{.}}</span>{{end}}</div>
+  <p class="tiny muted">Active certificates that have not been renewed yet, by week of expiry.</p>
+</section>
 <div class="grid two">
   <section class="card">
     <h2>Expiring soon</h2>

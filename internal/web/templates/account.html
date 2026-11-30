@@ -16,5 +16,32 @@
     {{if .Data.U.TOTPEnabled}}<p><span class="badge ok">active</span> {{.Data.RecoveryLeft}} recovery codes left.</p>{{else}}<p><span class="badge bad">not set up</span></p>{{end}}
     <a class="btn" href="/account/totp">{{if .Data.U.TOTPEnabled}}Replace authenticator{{else}}Set up{{end}}</a>
   </section>
+  <section class="card">
+    <h2>Language</h2>
+    <form method="post" action="/account/language" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <select name="lang">
+        <option value="" {{if eq .Data.U.Language ""}}selected{{end}}>Browser default</option>
+        <option value="en" {{if eq .Data.U.Language "en"}}selected{{end}}>English</option>
+        <option value="de" {{if eq .Data.U.Language "de"}}selected{{end}}>Deutsch</option>
+      </select>
+      <button class="btn">Save</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>API tokens</h2>
+    <p class="small muted">Tokens act with your role and tenant for the REST API (<code>/api/v1</code>) and Prometheus metrics (<code>/metrics</code>). See docs/API.md.</p>
+    <table class="data compact"><tbody>{{range .Data.Tokens}}<tr>
+      <td><strong>{{.Name}}</strong><div class="tiny muted mono">{{.Prefix}}…</div></td>
+      <td class="small">created {{date .Created}}{{if not .Expires.IsZero}}<br>expires {{date .Expires}}{{end}}<br>last used {{datetime .LastUsed}}</td>
+      <td class="right"><form method="post" action="/account/tokens/{{.ID}}/delete" data-confirm="Revoke token {{.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Revoke</button></form></td>
+    </tr>{{else}}<tr><td class="muted small">No tokens.</td></tr>{{end}}</tbody></table>
+    <form method="post" action="/account/tokens" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input name="name" placeholder="name, e.g. prometheus" required maxlength="64">
+      <input name="days" type="number" min="0" max="3650" placeholder="valid days (0 = no expiry)">
+      <button class="btn primary">Create token</button>
+    </form>
+  </section>
 </div>
 {{end}}

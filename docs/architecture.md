@@ -37,6 +37,9 @@ directory.
  internal/auth     PBKDF2 password hashing, TOTP, recovery codes, rate limiter
  internal/notify   SMTP and webhook notifications
  internal/offline  air-gapped root vault (`iridium offline`)
+ internal/monitor  endpoint monitoring and network discovery
+ internal/qr       QR code encoder (TOTP enrolment, trust page)
+ internal/web      also: REST API (/api/v1), Prometheus /metrics, German UI (i18n pass)
  internal/cli      command line; cmd/iridium is the entry point
 ```
 
@@ -153,6 +156,9 @@ records, serialisable transactions, durable commits.
 | `audit` | hash-chained audit entries |
 | `acme_prov`, `acme_acct`, `acme_eab`, `acme_order`, `acme_authz`, `acme_chal` | ACME state |
 | `notify_channels`, `notify_rules`, `notify_sent` | notifications and delivery de-duplication |
+| `api_tokens` | API tokens (SHA-256 of the token, user, expiry) |
+| `endpoints` | monitored TLS endpoints and their last result |
+| `syslog_pos` | position of the audit syslog forwarder |
 
 Tenant scoping is enforced in `core` (every function takes an `Actor` and
 checks `Can(actor, permission, tenantID)`), not only in HTTP handlers.
@@ -227,18 +233,19 @@ implemented in the repository with tests against reference implementations:
 | `http.CrossOriginProtection` (Go 1.25) | Own Fetch-Metadata/Origin check + CSRF token | Toolchain is Go 1.24 (Debian 13). |
 | go-jose, pquerna/otp, go-mail, go-pkcs12, go-toml | Standard-library implementations | See dependency policy. |
 | Sessions in the database | In memory | Simpler; a restart logs users out (and the service is sealed then anyway). |
-| TOTP QR code | Secret and `otpauth://` URI shown as text | No QR encoder without dependencies. |
+| TOTP QR code | Own QR encoder (`internal/qr`, verified with OpenCV) | Done in 0.2. |
 | IDNA (Unicode) names | Punycode (`xn--`) required | No IDNA tables in the standard library. |
 | Per-tenant ACME host names via SNI | One service certificate from the system CA | Tenants with dedicated roots must also trust the system root for the ACME endpoint, or run Iridium behind a proxy with their own certificate. |
-| Signed releases (minisign), SBOM, provenance | SHA256SUMS verified by the scripts | Planned for 1.0. |
-| Audit checkpoint every 1 000 entries and daily | Daily, to the journal | |
-| CI interop matrix with certbot, lego, Caddy, Traefik containers | Go tests plus a Python ACME client and OpenSSL | Container interop job planned. |
+| Signed releases (minisign), SBOM, provenance | Ed25519 signature via OpenSSL (`SHA256SUMS.sig`), SPDX SBOM, GitHub attestations | Done in 0.2; OpenSSL instead of minisign because it is on every Debian host. |
+| Audit checkpoint every 1 000 entries and daily | Both, to the journal, syslog and notification channels | Done in 0.2. |
+| CI interop matrix with certbot, lego, Caddy, Traefik containers | `.github/workflows/interop.yml` (certbot, acme.sh, lego, Caddy, Traefik) | Done in 0.2. |
 
 ## Roadmap
 
-- 0.2: SQLite storage backend and Argon2id (once dependencies are vendored),
-  QR code for TOTP, CI interop with certbot/acme.sh/lego/Caddy/Traefik,
-  signed releases and SBOM, ACME Renewal Information (RFC 9773).
+- 0.2 (done): signed releases and SBOM, TOTP QR code, interop CI, ARI,
+  endpoint monitoring, REST API and metrics, WebDAV backup copies,
+  migration assistant, appliance presets, German UI.
+- 0.3: SQLite storage backend and Argon2id (once dependencies are vendored).
 - 1.0: community security review, per-tenant ACME host names, JSON API.
 - Later: OCSP, PostgreSQL, PKCS#11/HSM, WebAuthn, OIDC/LDAP, `.deb` package,
   Prometheus metrics, four-eyes approval for CA operations.

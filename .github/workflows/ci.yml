@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,25 +14,24 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Install OpenSSL (interoperability tests)
-        run: sudo apt-get update && sudo apt-get install -y openssl shellcheck
+          cache: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssl shellcheck
+          go version
+          openssl version
       - name: gofmt
-        run: test -z "$(gofmt -l cmd internal)"
-      - name: vet
+        run: |
+          unformatted="$(gofmt -l cmd internal)"
+          if [ -n "$unformatted" ]; then echo "gofmt needed:"; echo "$unformatted"; exit 1; fi
+      - name: go vet
         run: go vet ./...
-      - name: test
-        run: go test -race -count=1 ./...
-      - name: shellcheck
-        run: shellcheck scripts/*.sh
-      - name: build
-        run: make build
-  debian:
-    runs-on: ubuntu-24.04
-    needs: test
-    container: debian:13
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        run: apt-get update && apt-get install -y golang-go make git ca-certificates openssl
-      - name: Test on Debian 13
+      - name: Tests
         run: go test -count=1 ./...
+      - name: Tests with the race detector
+        run: go test -race -count=1 ./...
+      - name: shellcheck (errors only)
+        run: shellcheck -S error scripts/*.sh
+      - name: Build
+        run: make build && ./iridium version

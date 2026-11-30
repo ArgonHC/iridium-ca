@@ -163,6 +163,45 @@ var Presets = []Preset{
 		"ALTER USER 'app'@'%' REQUIRE SUBJECT '/CN=app';"},
 }
 
+// Appliance presets: devices that only accept RSA keys in PKCS#1 form
+// ("BEGIN RSA PRIVATE KEY") and are configured by uploading files.
+var appliancePresets = []Preset{
+	{"qnap", "QNAP NAS (QTS / QuTS hero)", "tls-server", KeyRSA2048, "pem-zip",
+		"RSA 2048 with a PKCS#1 key (privkey.pem). HTTPS must be enabled and opened on the HTTPS port (default 443), not the HTTP port 8080.",
+		"Control Panel > Security > SSL Certificate & Private Key > Replace Certificate > Import Certificate\n  Certificate:              cert.pem\n  Private key:              privkey.pem   (BEGIN RSA PRIVATE KEY)\n  Intermediate certificate: chain.pem     (leave empty if the file is empty)\nThen open https://<nas>:<HTTPS port>; toggle HTTPS off/on if the browser reports ERR_SSL_PROTOCOL_ERROR."},
+	{"synology", "Synology DSM", "tls-server", KeyRSA2048, "pem-zip", "RSA 2048 with a PKCS#1 key.",
+		"Control Panel > Security > Certificate > Add > Add a new certificate > Import certificate\n  Private key:              privkey.pem\n  Certificate:              cert.pem\n  Intermediate certificate: chain.pem (optional)\nThen Settings: assign the certificate to DSM and the services that need it."},
+	{"fritzbox", "AVM FRITZ!Box", "tls-server", KeyRSA2048, "pem-zip",
+		"FRITZ!Box imports one file with key and certificate: <name>-fritzbox.pem.",
+		"Internet > Permit Access > FRITZ!Box Services > Certificate > Import\n  File: <name>-fritzbox.pem (private key + certificate + chain), no password\nAdd the FRITZ!Box name (e.g. fritz.box or its internal DNS name) and its IP as SANs."},
+	{"unifi", "UniFi OS console (UDM, UCG, Cloud Key)", "tls-server", KeyRSA2048, "pem-zip", "RSA 2048 with a PKCS#1 key.",
+		"UniFi OS: Settings > Control Plane > Console > Certificate (or Settings > System > Advanced > Certificate)\n  Certificate: fullchain.pem\n  Private key: privkey.pem"},
+	{"truenas", "TrueNAS (SCALE / CORE)", "tls-server", KeyRSA2048, "pem-zip", "Paste certificate and key as text.",
+		"Credentials > Certificates > Certificates > Add > Type: Import Certificate\n  Certificate: contents of fullchain.pem\n  Private key: contents of privkey.pem\nThen System > General > GUI > Settings: select the certificate."},
+	{"opnsense", "OPNsense", "tls-server", KeyRSA2048, "pem-zip", "Import the Iridium root under System > Trust > Authorities first.",
+		"System > Trust > Certificates > + > Method: Import an existing Certificate\n  Certificate data: contents of cert.pem\n  Private key data: contents of privkey.pem\nThen System > Settings > Administration > SSL Certificate."},
+	{"pfsense", "pfSense", "tls-server", KeyRSA2048, "pem-zip", "Import the Iridium root under System > Cert. Manager > CAs first.",
+		"System > Cert. Manager > Certificates > Add > Method: Import an existing Certificate\n  Certificate data: contents of cert.pem\n  Private key data: contents of privkey.pem\nThen System > Advanced > Admin Access > SSL/TLS Certificate."},
+	{"homeassistant", "Home Assistant", "tls-server", KeyECP256, "pem-zip", "Copy the files to /ssl and restart Home Assistant. A reverse proxy add-on works too.",
+		"# configuration.yaml\nhttp:\n  ssl_certificate: /ssl/fullchain.pem\n  ssl_key: /ssl/privkey.pem"},
+	{"appliance", "Printer, switch or other appliance", "tls-server", KeyRSA2048, "pem-zip",
+		"RSA 2048, PKCS#1 key and a combined PEM. If the device asks for a PKCS#12 file, choose the legacy PKCS#12 format instead.",
+		"Typical uploads:\n  certificate + key separately: cert.pem + privkey.pem (chain.pem if asked)\n  one PEM file:                 <name>-combined.pem\n  PKCS#12 / PFX:                choose 'PKCS#12 legacy' as format"},
+}
+
+// PresetKeyFormat returns how a preset's private key is written:
+// "pkcs1" (traditional RSA key) or "" (PKCS#8).
+func PresetKeyFormat(id string) string {
+	for _, p := range appliancePresets {
+		if p.ID == id && p.KeyType == KeyRSA2048 {
+			return "pkcs1"
+		}
+	}
+	return ""
+}
+
+func init() { Presets = append(Presets, appliancePresets...) }
+
 // PresetByID finds a preset.
 func PresetByID(id string) (Preset, bool) {
 	for _, p := range Presets {

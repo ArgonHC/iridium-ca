@@ -1,0 +1,21 @@
+{{define "content"}}
+<div class="page-head"><h1>API token “{{.Data.T.Name}}”</h1><a class="btn" href="/account">Back to account</a></div>
+<section class="card highlight">
+  <p><strong>Copy the token now.</strong> It is shown only once; Iridium stores only a hash.</p>
+  <div class="copybox"><code class="token" id="tok">{{.Data.Token}}</code> <button type="button" class="btn small" data-copy="#tok">Copy</button></div>
+  {{if not .Data.T.Expires.IsZero}}<p class="small muted">Expires {{date .Data.T.Expires}}.</p>{{end}}
+</section>
+<section class="card">
+  <h2>Examples</h2>
+<pre class="small">curl -H "Authorization: Bearer $IRIDIUM_TOKEN" {{.Data.Base}}/api/v1/certs?status=expiring
+
+# Prometheus
+- job_name: iridium
+  scheme: https
+  authorization:
+    credentials: "&lt;token&gt;"
+  static_configs:
+    - targets: ["{{trimPrefix .Data.Base "https://"}}"]</pre>
+  <p class="small muted">The full API reference is in docs/API.md in the repository.</p>
+</section>
+{{end}}

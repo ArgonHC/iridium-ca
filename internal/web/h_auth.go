@@ -1,6 +1,9 @@
 package web
 
 import (
+	"html/template"
+
+	"github.com/ArgonHC/iridium-ca/internal/qr"
 	"net/http"
 	"net/url"
 	"strings"
@@ -122,6 +125,7 @@ func (s *Server) totpSetupPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "totp", "Set up two-factor authentication", "account", map[string]any{
 		"Secret": strings.Join(grouped, " "), "URI": auth.TOTPURI("Iridium "+s.Cfg.PKIHost, u.Username, p.secret),
+		"QR":       template.HTML(qr.SVGString(auth.TOTPURI("Iridium "+s.Cfg.PKIHost, u.Username, p.secret), 220)),
 		"Required": s.Core.MFARequired(u), "Enabled": u.TOTPEnabled})
 }
 
@@ -169,7 +173,7 @@ func (s *Server) passwordPost(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 	u, _ := s.Core.User(sessionFrom(r).UserID)
-	s.render(w, r, "account", "Account", "account", map[string]any{"U": u, "RecoveryLeft": len(u.RecoveryHashes)})
+	s.render(w, r, "account", "Account", "account", map[string]any{"U": u, "RecoveryLeft": len(u.RecoveryHashes), "Tokens": s.Core.APITokens(u.ID)})
 }
 
 func (s *Server) reauthPage(w http.ResponseWriter, r *http.Request) {

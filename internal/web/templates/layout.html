@@ -29,6 +29,7 @@
     <nav>
       <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Dashboard</a>
       <a href="/certs" class="{{if eq .Nav "certs"}}active{{end}}">Certificates</a>
+      <a href="/endpoints" class="{{if eq .Nav "endpoints"}}active{{end}}">Endpoints</a>
       {{if .Can "issue"}}<a href="/issue" class="{{if eq .Nav "issue"}}active{{end}}">Issue certificate</a>{{end}}
       <a href="/cas" class="{{if eq .Nav "cas"}}active{{end}}">Certificate authorities</a>
       <a href="/profiles" class="{{if eq .Nav "profiles"}}active{{end}}">Profiles</a>

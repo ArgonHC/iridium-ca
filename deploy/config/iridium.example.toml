@@ -22,6 +22,11 @@ repo_listen  = ":80"     # public CRL/CA certificate repository, plain HTTP (RFC
 # acme_base_url  = "https://pki.example.internal:9443"
 # repo_base_url  = "http://pki.example.internal"
 
+# Extra DNS names for Iridium's own TLS certificate, e.g. the old host name
+# after changing pki_host. Keep a DNS record for old names until the
+# certificates that contain them have expired.
+# alt_names = ["pki.old-name.example"]
+
 # Service TLS certificate. Empty = Iridium issues its own from the system
 # issuing CA (90 days, renewed automatically) after the first unseal.
 # tls_cert_file = "/etc/iridium/tls/fullchain.pem"
@@ -48,6 +53,10 @@ http01_port = 80
 dns_resolvers = []
 # Allow HTTP-01 validation against loopback addresses (testing only).
 allow_loopback = false
+
+[audit]
+# Forward every audit entry and signed checkpoint to a remote syslog server.
+# syslog = "udp://192.168.1.10:514"
 
 [session]
 idle_minutes = 30

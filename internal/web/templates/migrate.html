@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="page-head"><h1>Migrate to a two-tier hierarchy</h1><a class="btn" href="/cas">Back</a></div>
+{{if not .Data.Single}}
+<section class="card"><p>This tenant has no single-tier CA. Nothing to migrate.</p></section>
+{{else}}
+<section class="card">
+  <h2>What happens</h2>
+  <ol class="small">
+    <li>Iridium creates a <strong>new root</strong> (protected by its own root passphrase, unlocked only to sign CAs and root CRLs) and an <strong>issuing CA</strong> below it.</li>
+    <li>The single-tier CA{{if gt (len .Data.Single) 1}}s{{end}} {{range $i, $c := .Data.Single}}{{if $i}}, {{end}}<strong>{{$c.Name}}</strong>{{end}} stop issuing new certificates. Existing certificates stay valid, can still be revoked, and their CRLs keep being published until they expire.</li>
+    <li>Optionally, ACME directories switch to the new issuing CA: clients get certificates from the new hierarchy at their next renewal.</li>
+    <li>You distribute the <strong>new root</strong> to all clients (CA page › Trust this hierarchy). Keep the old root installed until its last certificate has expired.</li>
+  </ol>
+  <p class="small muted">Changing the host name at the same time: set the new <code>pki_host</code> in <code>/etc/iridium/iridium.toml</code> <em>before</em> migrating (new CRL/AIA URLs), add the old name to <code>server.alt_names</code>, and keep a DNS record for the old name pointing here until the old certificates have expired. Current host: <code>{{.Data.PKIHost}}</code>{{with .Data.AltNames}}, also serving {{join . ", "}}{{end}}.</p>
+</section>
+<form method="post" action="/cas/migrate" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label class="field">Organisation<input name="org" value="{{.Data.Org}}" required></label>
+  <label class="field">Root name<input name="rootname" placeholder="{{.Data.Org}} Root CA R2"></label>
+  <label class="field">Issuing CA name<input name="issuingname" placeholder="{{.Data.Org}} Issuing CA 1"></label>
+  <label class="field">Root key<select name="rootkey">{{range .Data.KeyTypes}}<option value="{{.}}" {{if eq . "ecdsa-p384"}}selected{{end}}>{{keyLabel .}}</option>{{end}}</select></label>
+  <label class="field">Issuing CA key<select name="issuingkey">{{range .Data.KeyTypes}}<option value="{{.}}" {{if eq . "ecdsa-p384"}}selected{{end}}>{{keyLabel .}}</option>{{end}}</select></label>
+  <span></span>
+  <label class="field">Root passphrase (16+, different from the unseal passphrase)<input type="password" name="rootpass" minlength="16" required autocomplete="new-password"></label>
+  <label class="field">Repeat root passphrase<input type="password" name="rootpass2" minlength="16" required autocomplete="new-password"></label>
+  <fieldset class="field span2"><legend>Options</legend>
+    {{if .Data.Dirs}}<label class="check"><input type="checkbox" name="move_acme" checked> Switch the ACME directories ({{len .Data.Dirs}}) to the new issuing CA</label>{{end}}
+    {{if .Data.System}}<label class="check"><input type="checkbox" name="service_tls"> Re-issue Iridium's own TLS certificate from the new CA now (only after the new root is trusted on your admin devices; otherwise it switches automatically at the next renewal)</label>{{end}}
+  </fieldset>
+  <div class="span2"><button class="btn primary" data-confirm="Create the new hierarchy now?">Create the two-tier hierarchy</button></div>
+</form>
+{{end}}
+{{end}}

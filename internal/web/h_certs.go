@@ -49,7 +49,35 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		cas = append(cas, row)
 	}
 	recent, _, _ := s.Core.AuditList(a, core.AuditFilter{TenantID: tid, Limit: 8})
-	s.render(w, r, "dashboard", "Dashboard", "dashboard", map[string]any{"Stats": stats, "Expiring": expiring, "CAs": cas, "Recent": recent})
+	timeline := s.Core.ExpiryTimeline(tid, 12)
+	peak := 1
+	for _, n := range timeline {
+		peak = max(peak, n)
+	}
+	var heights []int
+	var labels []string
+	for i, n := range timeline {
+		heights = append(heights, n*100/peak)
+		labels = append(labels, now.AddDate(0, 0, 7*i).Format("02.01."))
+	}
+	var warnings []string
+	if s.Monitor != nil {
+		if p := s.Monitor.Problems(tid); len(p) > 0 {
+			warnings = append(warnings, fmt.Sprintf("%d monitored endpoints need attention (see Endpoints).", len(p)))
+		}
+	}
+	if a.Role == core.RoleSuperAdmin {
+		if _, at := core.LatestBackup(s.Cfg.BackupDir); at.IsZero() || now.Sub(at) > 36*time.Hour {
+			warnings = append(warnings, "No local backup in the last 36 hours. Check the journal: journalctl -u iridium.")
+		}
+		if st := s.Core.Settings(); st.RemoteURL != "" {
+			if rs := s.Core.RemoteBackupStatus(); rs.LastSuccess.IsZero() || now.Sub(rs.LastSuccess) > 48*time.Hour {
+				warnings = append(warnings, "The last remote backup copy is older than 48 hours. "+rs.LastError)
+			}
+		}
+	}
+	s.render(w, r, "dashboard", "Dashboard", "dashboard", map[string]any{"Stats": stats, "Expiring": expiring, "CAs": cas, "Recent": recent,
+		"Timeline": timeline, "TimelineH": heights, "TimelineLabels": labels, "Warnings": warnings})
 }
 
 func atoi(s string, def int) int {
@@ -105,7 +133,7 @@ func (s *Server) certList(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "certs", "Certificates", "certs", map[string]any{
 		"List": list, "Total": total, "F": f, "CANames": cas, "CAs": s.Core.CAsOf(f.TenantID), "Profiles": s.Core.Profiles(f.TenantID),
 		"SortCN": sortLink("cn"), "SortExpiry": sortLink("expiry"), "SortIssued": sortLink("issued"), "Prev": prev, "Next": next,
-		"From": f.Offset + 1, "To": f.Offset + len(list), "Now": time.Now(),
+		"From": f.Offset + 1, "To": f.Offset + len(list), "Now": time.Now(), "CSV": csvLink(f), "Reasons": pki.RevocationReasons,
 	})
 }
 
@@ -300,6 +328,11 @@ func (s *Server) issuePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.KeyType, in.Source = r.PostFormValue("keytype"), "ui_keygen"
+	presetID := r.PostFormValue("preset")
+	keyFormat := pki.PresetKeyFormat(presetID)
+	if keyFormat == "pkcs1" && !strings.HasPrefix(in.KeyType, "rsa-") {
+		in.KeyType = pki.KeyRSA2048 // appliances need RSA
+	}
 	prof, err := s.Core.Profile(tid, in.ProfileID)
 	if err == nil && prof.ForcePKCS12 && format == "pem-zip" {
 		format = "p12"
@@ -328,7 +361,7 @@ func (s *Server) issuePost(w http.ResponseWriter, r *http.Request) {
 		body, err = pkcs12.Encode(res.Key, res.X509, res.Chain, pw, res.Cert.CommonName, mode)
 		ctype, fname = "application/x-pkcs12", name+".p12"
 	default:
-		body, err = pemZip(res, inter, name)
+		body, err = pemZip(res, inter, name, presetID)
 		ctype, fname = "application/zip", name+".zip"
 	}
 	if err == nil {
@@ -343,24 +376,62 @@ func (s *Server) issuePost(w http.ResponseWriter, r *http.Request) {
 	s.Core.RecordDownload(a, res.Cert, format, true)
 }
 
-func pemZip(res *core.IssueResult, inter []*x509.Certificate, name string) ([]byte, error) {
+func pemZip(res *core.IssueResult, inter []*x509.Certificate, name, presetID string) ([]byte, error) {
 	keyPEM, err := pki.PEMPrivateKey(res.Key)
 	if err != nil {
 		return nil, err
 	}
-	var buf bytes.Buffer
-	z := zip.NewWriter(&buf)
+	pkcs1 := pki.PresetKeyFormat(presetID) == "pkcs1"
+	keyNote := "private key (unencrypted PKCS#8)"
+	var pkcs8 []byte
+	if pkcs1 {
+		pkcs8 = keyPEM
+		if keyPEM, err = pki.PEMPrivateKeyPKCS1(res.Key); err != nil {
+			return nil, err
+		}
+		keyNote = "private key (unencrypted PKCS#1, BEGIN RSA PRIVATE KEY)"
+	}
+	fullchain := append(pki.PEMCert(res.X509.Raw), pemList(inter)...)
+	readme := fmt.Sprintf("Issued by Iridium for %s\n\nprivkey.pem     %s - keep it secret, chmod 600\ncert.pem        certificate\nfullchain.pem   certificate + intermediate CA (use this for nginx, Apache, Proxmox)\nchain.pem       intermediate CA(s); empty for a single-tier CA\nca-bundle.pem   intermediates + root (trust anchor for clients)\n", res.Cert.CommonName, keyNote)
 	files := []struct {
 		name string
 		data []byte
 	}{
 		{"privkey.pem", keyPEM},
 		{"cert.pem", pki.PEMCert(res.X509.Raw)},
-		{"fullchain.pem", append(pki.PEMCert(res.X509.Raw), pemList(inter)...)},
+		{"fullchain.pem", fullchain},
 		{"chain.pem", pemList(inter)},
 		{"ca-bundle.pem", pemList(res.Chain)},
-		{"README.txt", []byte(fmt.Sprintf("Issued by Iridium for %s\n\nprivkey.pem     private key (unencrypted PKCS#8) - keep it secret, chmod 600\ncert.pem        certificate\nfullchain.pem   certificate + intermediate CA (use this for nginx, Apache, Proxmox)\nchain.pem       intermediate CA(s)\nca-bundle.pem   intermediates + root (trust anchor for clients)\n\nIridium did not keep a copy of the private key.\n", res.Cert.CommonName))},
 	}
+	if pkcs1 {
+		files = append(files, struct {
+			name string
+			data []byte
+		}{"privkey-pkcs8.pem", pkcs8})
+		readme += "privkey-pkcs8.pem  the same key in PKCS#8 form\n"
+	}
+	switch presetID {
+	case "fritzbox", "appliance":
+		combinedName := name + "-combined.pem"
+		if presetID == "fritzbox" {
+			combinedName = name + "-fritzbox.pem"
+		}
+		files = append(files, struct {
+			name string
+			data []byte
+		}{combinedName, append(append([]byte{}, keyPEM...), fullchain...)})
+		readme += combinedName + "  private key + certificate + chain in one file\n"
+	}
+	if p, ok := pki.PresetByID(presetID); ok && p.Snippet != "" {
+		readme += "\n" + p.Name + ":\n" + p.Snippet + "\n"
+	}
+	readme += "\nIridium did not keep a copy of the private key.\n"
+	files = append(files, struct {
+		name string
+		data []byte
+	}{"README.txt", []byte(readme)})
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
 	for _, f := range files {
 		h := &zip.FileHeader{Name: name + "/" + f.name, Method: zip.Deflate, Modified: time.Now()}
 		h.SetMode(0o600)

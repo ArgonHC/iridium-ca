@@ -12,6 +12,7 @@
 #   --no-start          do not enable/start the service
 #   --force             continue on a distribution other than Debian 13 (or
 #                       replace an installed version without update.sh)
+#   --allow-unsigned    accept releases without SHA256SUMS.sig (before v0.2.0)
 set -euo pipefail
 
 REPO="ArgonHC/iridium-ca"
@@ -23,7 +24,7 @@ BACKUPS=/var/backups/iridium
 UNIT=/etc/systemd/system/iridium.service
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-VERSION="" BINARY="" PKI_HOST="" INTERACTIVE=1 START=1 FORCE=0
+VERSION="" BINARY="" PKI_HOST="" INTERACTIVE=1 START=1 FORCE=0 ALLOW_UNSIGNED=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
@@ -32,7 +33,8 @@ while [[ $# -gt 0 ]]; do
     --non-interactive) INTERACTIVE=0; shift ;;
     --no-start) START=0; shift ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --allow-unsigned) ALLOW_UNSIGNED=1; shift ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -42,6 +44,43 @@ warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run as root (sudo $0)"
+
+# Release signing key (Ed25519). SHA256SUMS.sig must verify against it.
+RELEASE_PUBKEY="-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAaTVy1j95dRBamfEpIgGC/+mgFEYwilI7uui8LKZnoTY=
+-----END PUBLIC KEY-----"
+
+latest_release() {
+  local json tag
+  json="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || true
+  tag="$(printf '%s' "$json" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
+  [[ -n "$tag" ]] || die "no published release found at https://github.com/$REPO/releases
+       (a tag alone is not enough: the release workflow must have finished successfully).
+       Check https://github.com/$REPO/actions, or install from source / with --binary."
+  printf '%s' "$tag"
+}
+
+fetch_release() {   # $1 = version, $2 = target dir; prints the extracted binary path
+  local ver="$1" dir="$2" archive="iridium-$1-linux-$ARCH.tar.gz" base="https://github.com/$REPO/releases/download/$1"
+  say "downloading $archive" >&2
+  curl -fsSL -o "$dir/$archive" "$base/$archive" || die "download failed: $base/$archive
+       Does release $ver exist with assets? See https://github.com/$REPO/releases"
+  curl -fsSL -o "$dir/SHA256SUMS" "$base/SHA256SUMS" || die "SHA256SUMS missing in release $ver"
+  if curl -fsSL -o "$dir/SHA256SUMS.sig" "$base/SHA256SUMS.sig" 2>/dev/null; then
+    printf '%s\n' "$RELEASE_PUBKEY" > "$dir/release.pub"
+    openssl pkeyutl -verify -pubin -inkey "$dir/release.pub" -rawin -in "$dir/SHA256SUMS" -sigfile "$dir/SHA256SUMS.sig" >/dev/null 2>&1 \
+      || die "the signature of SHA256SUMS is INVALID - do not install this release"
+    say "release signature verified" >&2
+  elif [[ "${ALLOW_UNSIGNED:-0}" == "1" ]]; then
+    warn "release $ver is not signed; continuing because of --allow-unsigned"
+  else
+    die "release $ver has no SHA256SUMS.sig; refusing to install (use --allow-unsigned for releases before v0.2.0)"
+  fi
+  (cd "$dir" && grep " $archive\$" SHA256SUMS | sha256sum -c --quiet -) || die "checksum mismatch for $archive"
+  tar -xzf "$dir/$archive" -C "$dir"
+  find "$dir" -type f -name iridium -perm -u+x | head -n1
+}
+
 command -v systemctl >/dev/null || die "systemd is required"
 
 # --- 1. platform checks --------------------------------------------------------
@@ -62,24 +101,15 @@ command -v systemd-creds >/dev/null || die "systemd-creds not found (systemd 250
 
 # --- 2. obtain the binary --------------------------------------------------------
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-if [[ -z "$BINARY" && -z "$VERSION" && -x "$SELF_DIR/iridium" ]]; then
+if [[ -z "$BINARY" && -z "$VERSION" && -x "$SELF_DIR/iridium" && -f "$SELF_DIR/iridium.service" ]]; then
   BINARY="$SELF_DIR/iridium"                       # extracted release archive
-elif [[ -z "$BINARY" && -z "$VERSION" && -x "$SELF_DIR/../iridium" ]]; then
+elif [[ -z "$BINARY" && -z "$VERSION" && -x "$SELF_DIR/../iridium" && -f "$SELF_DIR/../go.mod" ]]; then
   BINARY="$SELF_DIR/../iridium"                    # repo checkout after 'make build'
 fi
 if [[ -z "$BINARY" ]]; then
-  command -v curl >/dev/null || { say "installing curl"; apt-get update -qq && apt-get install -y -qq curl ca-certificates; }
-  if [[ -z "$VERSION" ]]; then
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
-    [[ -n "$VERSION" ]] || die "could not determine the latest release; pass --version"
-  fi
-  ARCHIVE="iridium-${VERSION}-linux-${ARCH}.tar.gz"
-  say "downloading $ARCHIVE"
-  curl -fsSL -o "$TMP/$ARCHIVE" "https://github.com/$REPO/releases/download/$VERSION/$ARCHIVE"
-  curl -fsSL -o "$TMP/SHA256SUMS" "https://github.com/$REPO/releases/download/$VERSION/SHA256SUMS"
-  (cd "$TMP" && grep " $ARCHIVE\$" SHA256SUMS | sha256sum -c --quiet -) || die "checksum mismatch for $ARCHIVE"
-  tar -xzf "$TMP/$ARCHIVE" -C "$TMP"
-  BINARY="$(find "$TMP" -type f -name iridium -perm -u+x | head -n1)"
+  command -v curl >/dev/null && command -v openssl >/dev/null || { say "installing curl and openssl"; apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl; }
+  [[ -n "$VERSION" ]] || VERSION="$(latest_release)"
+  BINARY="$(fetch_release "$VERSION" "$TMP")"
   SELF_DIR="$(dirname "$BINARY")"
 fi
 [[ -x "$BINARY" ]] || die "binary $BINARY not found or not executable"
@@ -112,7 +142,7 @@ if [[ ! -x "$REL/iridium" ]] || ! cmp -s "$BINARY" "$REL/iridium"; then
 fi
 ln -sfn "$REL" "$PREFIX/current"
 ln -sfn "$PREFIX/current/iridium" /usr/local/bin/iridium
-for s in update.sh uninstall.sh enable-auto-unseal.sh; do
+for s in update.sh uninstall.sh enable-auto-unseal.sh; do # also copied by update.sh
   for d in "$SELF_DIR" "$SELF_DIR/scripts"; do
     [[ -f "$d/$s" ]] && install -m 0755 "$d/$s" "$PREFIX/$s" && break
   done
@@ -142,6 +172,13 @@ if [[ ! -f "$ETC/iridium.toml" ]]; then
     fi
   fi
   [[ "$PKI_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "invalid --pki-host '$PKI_HOST'"
+  if ! "$REL/iridium" check-name "$PKI_HOST"; then
+    warn "pki_host '$PKI_HOST' has the problems listed above. It cannot be changed after certificates are issued."
+    if [[ $INTERACTIVE -eq 1 && -t 0 ]]; then
+      read -r -p "Use it anyway? [y/N] " ans
+      [[ "$ans" =~ ^[Yy]$ ]] || die "aborted; run again with --pki-host <better name>"
+    fi
+  fi
   TEMPLATE=""
   for t in "$SELF_DIR/iridium.example.toml" "$SELF_DIR/deploy/config/iridium.example.toml" "$SELF_DIR/../deploy/config/iridium.example.toml"; do
     [[ -f "$t" ]] && TEMPLATE="$t" && break
@@ -171,6 +208,42 @@ if ! cmp -s "$TMP/iridium.service" "$UNIT"; then
   install -m 0644 "$TMP/iridium.service" "$UNIT"
 fi
 systemctl daemon-reload
+
+# Containers without nesting cannot create the mount namespaces of the
+# hardened unit ("226/NAMESPACE"). Test it and relax the sandbox if needed.
+DROPIN_DIR=/etc/systemd/system/iridium.service.d
+CONTAINER="$(systemd-detect-virt --container 2>/dev/null || true)"
+if command -v systemd-run >/dev/null && [[ -n "$CONTAINER" && "$CONTAINER" != "none" ]]; then
+  if ! systemd-run --quiet --wait --collect -p PrivateTmp=yes -p ProtectSystem=strict -p ProtectHome=yes \
+       -p PrivateDevices=yes -p ProtectKernelTunables=yes /bin/true >/dev/null 2>&1; then
+    warn "systemd sandboxing is not available in this $CONTAINER container (nesting disabled?)."
+    warn "Installing $DROPIN_DIR/lxc.conf with a relaxed sandbox. Better: enable nesting on the Proxmox host"
+    warn "  (pct set <CTID> --features nesting=1), reboot the container and delete lxc.conf."
+    install -d -m 0755 "$DROPIN_DIR"
+    cat > "$DROPIN_DIR/lxc.conf" <<'EOF2'
+# Written by install.sh: this container cannot set up mount namespaces.
+# Remove this file after enabling nesting (Proxmox: pct set <CTID> --features nesting=1).
+[Service]
+ProtectSystem=no
+ProtectHome=no
+PrivateTmp=no
+PrivateDevices=no
+ProtectKernelTunables=no
+ProtectKernelModules=no
+ProtectKernelLogs=no
+ProtectControlGroups=no
+ProtectClock=no
+ProtectHostname=no
+ProtectProc=default
+ProcSubset=all
+ReadWritePaths=
+ReadOnlyPaths=
+EOF2
+    systemctl daemon-reload
+  elif [[ -f "$DROPIN_DIR/lxc.conf" ]]; then
+    say "systemd sandboxing works now; you can delete $DROPIN_DIR/lxc.conf"
+  fi
+fi
 
 # --- 8. initialise ------------------------------------------------------------------------------------------
 IR=( "$REL/iridium" --config "$ETC/iridium.toml" )

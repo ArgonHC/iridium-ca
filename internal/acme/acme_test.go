@@ -231,11 +231,34 @@ func TestACMEFlowWithEAB(t *testing.T) {
 	if d := leaf.NotAfter.Sub(leaf.NotBefore); d > 31*24*time.Hour {
 		t.Fatalf("validity %v exceeds the provisioner's 30 days", d)
 	}
+	// ACME Renewal Information: normal window in the future
+	ariURL := cl.dir["renewalInfo"].(string) + "/" + ARICertID(leaf)
+	ariResp, err := ts.Client().Get(ariURL)
+	if err != nil || ariResp.StatusCode != 200 {
+		t.Fatalf("renewalInfo: %v %v", err, ariResp)
+	}
+	var ari struct {
+		SuggestedWindow struct{ Start, End time.Time } `json:"suggestedWindow"`
+	}
+	json.NewDecoder(ariResp.Body).Decode(&ari)
+	ariResp.Body.Close()
+	if !ari.SuggestedWindow.Start.After(time.Now()) || !ari.SuggestedWindow.End.After(ari.SuggestedWindow.Start) {
+		t.Fatalf("unexpected ARI window %+v", ari.SuggestedWindow)
+	}
 	// revoke with the account key
 	reason := 4
 	r6, b6 := cl.post(cl.dir["revokeCert"].(string), map[string]any{"certificate": b64.EncodeToString(leaf.Raw), "reason": reason}, false)
 	if r6.StatusCode != 200 {
 		t.Fatalf("revoke: %d %s", r6.StatusCode, b6)
+	}
+	ariResp, _ = ts.Client().Get(ariURL)
+	json.NewDecoder(ariResp.Body).Decode(&ari)
+	ariResp.Body.Close()
+	if !ari.SuggestedWindow.End.Before(time.Now()) {
+		t.Fatalf("revoked certificate should get a window in the past: %+v", ari.SuggestedWindow)
+	}
+	if len(svc.Events(prov.ID)) == 0 {
+		t.Fatal("no diagnostic events recorded (badNonce/EAB failures expected)")
 	}
 	// identifiers outside policy are rejected
 	t2, _ := c.CreateTenant(admin, core.TenantInput{Slug: "lab", Name: "Lab", RootMode: "dedicated", AllowedDomains: []string{"lab.home.arpa"}})

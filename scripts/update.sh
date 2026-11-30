@@ -15,13 +15,14 @@ CONFIG=$ETC/iridium.toml
 UNIT=/etc/systemd/system/iridium.service
 KEEP_RELEASES=3
 
-VERSION="" BINARY="" ROLLBACK=0 YES=0
+VERSION="" BINARY="" ROLLBACK=0 YES=0 ALLOW_UNSIGNED=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
     --binary) BINARY="$2"; shift 2 ;;
     --rollback) ROLLBACK=1; shift ;;
     -y|--yes) YES=1; shift ;;
+    --allow-unsigned) ALLOW_UNSIGNED=1; shift ;;
     -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -32,6 +33,43 @@ warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run as root"
+
+# Release signing key (Ed25519). SHA256SUMS.sig must verify against it.
+RELEASE_PUBKEY="-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAaTVy1j95dRBamfEpIgGC/+mgFEYwilI7uui8LKZnoTY=
+-----END PUBLIC KEY-----"
+
+latest_release() {
+  local json tag
+  json="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null)" || true
+  tag="$(printf '%s' "$json" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
+  [[ -n "$tag" ]] || die "no published release found at https://github.com/$REPO/releases
+       (a tag alone is not enough: the release workflow must have finished successfully).
+       Check https://github.com/$REPO/actions, or install from source / with --binary."
+  printf '%s' "$tag"
+}
+
+fetch_release() {   # $1 = version, $2 = target dir; prints the extracted binary path
+  local ver="$1" dir="$2" archive="iridium-$1-linux-$ARCH.tar.gz" base="https://github.com/$REPO/releases/download/$1"
+  say "downloading $archive" >&2
+  curl -fsSL -o "$dir/$archive" "$base/$archive" || die "download failed: $base/$archive
+       Does release $ver exist with assets? See https://github.com/$REPO/releases"
+  curl -fsSL -o "$dir/SHA256SUMS" "$base/SHA256SUMS" || die "SHA256SUMS missing in release $ver"
+  if curl -fsSL -o "$dir/SHA256SUMS.sig" "$base/SHA256SUMS.sig" 2>/dev/null; then
+    printf '%s\n' "$RELEASE_PUBKEY" > "$dir/release.pub"
+    openssl pkeyutl -verify -pubin -inkey "$dir/release.pub" -rawin -in "$dir/SHA256SUMS" -sigfile "$dir/SHA256SUMS.sig" >/dev/null 2>&1 \
+      || die "the signature of SHA256SUMS is INVALID - do not install this release"
+    say "release signature verified" >&2
+  elif [[ "${ALLOW_UNSIGNED:-0}" == "1" ]]; then
+    warn "release $ver is not signed; continuing because of --allow-unsigned"
+  else
+    die "release $ver has no SHA256SUMS.sig; refusing to install (use --allow-unsigned for releases before v0.2.0)"
+  fi
+  (cd "$dir" && grep " $archive\$" SHA256SUMS | sha256sum -c --quiet -) || die "checksum mismatch for $archive"
+  tar -xzf "$dir/$archive" -C "$dir"
+  find "$dir" -type f -name iridium -perm -u+x | head -n1
+}
+
 [[ -L "$PREFIX/current" ]] || die "no installation found in $PREFIX (run install.sh first)"
 OLD_REL="$(readlink -f "$PREFIX/current")"
 OLD_VERSION="$(basename "$OLD_REL")"
@@ -76,17 +114,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 SRC_DIR=""
 if [[ -z "$BINARY" ]]; then
   command -v curl >/dev/null || die "curl is required"
-  if [[ -z "$VERSION" ]]; then
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
-    [[ -n "$VERSION" ]] || die "could not determine the latest release"
-  fi
-  ARCHIVE="iridium-${VERSION}-linux-${ARCH}.tar.gz"
-  say "downloading $ARCHIVE"
-  curl -fsSL -o "$TMP/$ARCHIVE" "https://github.com/$REPO/releases/download/$VERSION/$ARCHIVE"
-  curl -fsSL -o "$TMP/SHA256SUMS" "https://github.com/$REPO/releases/download/$VERSION/SHA256SUMS"
-  (cd "$TMP" && grep " $ARCHIVE\$" SHA256SUMS | sha256sum -c --quiet -) || die "checksum mismatch"
-  tar -xzf "$TMP/$ARCHIVE" -C "$TMP"
-  BINARY="$(find "$TMP" -type f -name iridium -perm -u+x | head -n1)"
+  [[ -n "$VERSION" ]] || VERSION="$(latest_release)"
+  BINARY="$(fetch_release "$VERSION" "$TMP")"
   SRC_DIR="$(dirname "$BINARY")"
 fi
 [[ -x "$BINARY" ]] || die "$BINARY is not executable"
