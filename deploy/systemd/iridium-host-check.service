@@ -1,0 +1,24 @@
+[Unit]
+Description=Iridium host security check
+Documentation=https://github.com/ArgonHC/iridium-ca/blob/main/docs/HARDENING.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Runs as root because it reads sshd, firewall and account settings. It only
+# reads the system and writes one report into Iridium's data directory.
+ExecStart=/usr/local/bin/iridium --config /etc/iridium/iridium.toml host-check --write --quiet
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/iridium
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes

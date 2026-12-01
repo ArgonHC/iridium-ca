@@ -26,6 +26,7 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/monitor"
 	"github.com/ArgonHC/iridium-ca/internal/notify"
 	"github.com/ArgonHC/iridium-ca/internal/pki"
+	"github.com/ArgonHC/iridium-ca/internal/update"
 )
 
 //go:embed templates/*.html
@@ -48,6 +49,7 @@ type Server struct {
 	Notify     *notify.Service
 	Monitor    *monitor.Service
 	TLS        *TLSManager
+	Updates    *update.Checker
 	mu         sync.Mutex
 	pending    map[string]pendingTOTP
 }
@@ -226,6 +228,8 @@ func (s *Server) Handler() http.Handler {
 
 	s.extRoutes(mux)
 	s.v02Routes(mux)
+	s.sshRoutes(mux)
+	s.v03Routes(mux)
 	ui := s.secure(mux)
 	api := s.apiHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -267,21 +271,23 @@ func clientIP(r *http.Request) string {
 
 // page is the data passed to every template.
 type page struct {
-	Title    string
-	Nav      string
-	User     core.User
-	Actor    core.Actor
-	Tenant   core.Tenant
-	Tenants  []core.Tenant
-	CSRF     string
-	Flash    string
-	FlashErr string
-	Sealed   bool
-	Super    bool
-	Version  string
-	PKIHost  string
-	Data     any
-	srv      *Server
+	Title      string
+	Nav        string
+	User       core.User
+	Actor      core.Actor
+	Tenant     core.Tenant
+	Tenants    []core.Tenant
+	CSRF       string
+	Flash      string
+	FlashErr   string
+	Sealed     bool
+	Super      bool
+	Version    string
+	PKIHost    string
+	Update     update.Status
+	HostIssues int
+	Data       any
+	srv        *Server
 }
 
 // Can is callable from templates: {{if .Can "issue"}}.
@@ -302,6 +308,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name, title, nav
 				p.User = u
 				p.Actor = s.actor(r)
 				p.Super = u.Role == core.RoleSuperAdmin
+				if p.Super {
+					if s.Updates != nil {
+						p.Update = s.Updates.Status()
+					}
+					p.HostIssues = s.hostIssues()
+				}
 				p.Tenant, _ = s.Core.Tenant(sess.TenantID)
 				p.Tenants = s.Core.Tenants(p.Actor)
 			}

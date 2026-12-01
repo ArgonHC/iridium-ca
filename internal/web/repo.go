@@ -100,6 +100,7 @@ func RepoHandler(c *core.Core) http.Handler {
 		w.Write(ca.CertDER)
 	})
 	repoTrust(c, mux)
+	repoSSH(c, mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "Iridium PKI repository\n\nCA certificates: /ca/<tenant>/<ca>.crt (DER), .pem, -chain.pem, .mobileconfig (roots)\nInstall page:    /trust/<tenant>/<root>\nCRLs:            /crl/<tenant>/<ca>.crl (DER), .crl.pem")

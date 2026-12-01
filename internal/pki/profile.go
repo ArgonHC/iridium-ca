@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"slices"
@@ -39,6 +40,8 @@ type Profile struct {
 	AllowEmail     bool      `json:"allow_email"`
 	AllowURI       bool      `json:"allow_uri"`
 	ForcePKCS12    bool      `json:"force_pkcs12"`
+	ExtraEKUs      []string  `json:"extra_ekus,omitempty"` // IDs from ExtraEKUs
+	AllowUPN       bool      `json:"allow_upn,omitempty"`
 	ACME           bool      `json:"acme"`
 	Builtin        bool      `json:"builtin"`
 	Status         string    `json:"status"`
@@ -51,22 +54,45 @@ func (p Profile) Ref() string { return fmt.Sprintf("%s@%d", p.Slug, p.Version) }
 // ServerAuth reports whether the profile issues TLS server certificates.
 func (p Profile) ServerAuth() bool { return p.Usage == UsageServer || p.Usage == UsageServerClient }
 
-// EKUs returns the extended key usages.
+// EKUs returns the extended key usages known to crypto/x509.
 func (p Profile) EKUs() []x509.ExtKeyUsage {
+	var out []x509.ExtKeyUsage
 	switch p.Usage {
 	case UsageServer:
-		return []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+		out = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	case UsageClient:
-		return []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+		out = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 	default:
-		return []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+		out = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
 	}
+	for _, id := range p.ExtraEKUs {
+		if e, ok := extraEKU(id); ok && e.oid == nil {
+			out = append(out, e.std)
+		}
+	}
+	return out
 }
 
-// KeyUsage returns key usage bits suited to the subject key.
+// OtherEKUs returns extended key usages given as OIDs (KDC, smart card
+// logon, RDP, IKE).
+func (p Profile) OtherEKUs() []asn1.ObjectIdentifier {
+	var out []asn1.ObjectIdentifier
+	for _, id := range p.ExtraEKUs {
+		if e, ok := extraEKU(id); ok && e.oid != nil {
+			out = append(out, e.oid)
+		}
+	}
+	return out
+}
+
+// HasEKU reports whether an extra EKU is enabled.
+func (p Profile) HasEKU(id string) bool { return slices.Contains(p.ExtraEKUs, id) }
+
+// KeyUsage returns key usage bits suited to the subject key. RSA keys also
+// get keyEncipherment (TLS RSA key exchange, S/MIME and EAP-TLS encryption).
 func (p Profile) KeyUsage(pub crypto.PublicKey) x509.KeyUsage {
 	ku := x509.KeyUsageDigitalSignature
-	if _, isRSA := pub.(*rsa.PublicKey); isRSA && p.ServerAuth() {
+	if _, isRSA := pub.(*rsa.PublicKey); isRSA && (p.ServerAuth() || p.HasEKU("emailProtection") || p.HasEKU("ipsecIKE") || p.Usage == UsageClient) {
 		ku |= x509.KeyUsageKeyEncipherment
 	}
 	return ku
@@ -89,6 +115,11 @@ func (p Profile) Validate() error {
 		}
 		if kt == KeyEd25519 && p.ServerAuth() {
 			return errors.New("Ed25519 is not accepted by browsers for TLS server certificates; allow it only in client profiles")
+		}
+	}
+	for _, id := range p.ExtraEKUs {
+		if _, ok := extraEKU(id); !ok {
+			return fmt.Errorf("unknown extended key usage %q", id)
 		}
 	}
 	if !slices.Contains(p.KeyTypes, p.DefaultKeyType) {
@@ -126,7 +157,20 @@ func BuiltinProfiles() []Profile {
 	p12.ForcePKCS12, p12.AllowIP = true, true
 	acme := mk("acme-default", "ACME default", "Used by ACME provisioners: short-lived TLS server certificates", UsageServer, srvKeys, KeyECP256, 90, 397)
 	acme.AllowWildcard, acme.AllowIP, acme.ACME = true, true, true
-	return []Profile{server, sc, client, p12, acme}
+	rsaFirst := []string{KeyRSA2048, KeyRSA3072, KeyRSA4096, KeyECP256, KeyECP384}
+	win := mk("windows-computer", "Windows computer / RDP", "Windows servers and clients: Remote Desktop, WinRM over HTTPS, IIS, 802.1X machine authentication",
+		UsageServerClient, rsaFirst, KeyRSA2048, 365, 825)
+	win.ExtraEKUs, win.ForcePKCS12, win.AllowIP = []string{"rdp"}, true, true
+	user := mk("user", "User certificate", "People: mTLS logins, VPN and 802.1X (EAP-TLS), S/MIME e-mail signing and encryption",
+		UsageClient, rsaFirst, KeyRSA2048, 365, 730)
+	user.ExtraEKUs, user.AllowEmail, user.AllowUPN, user.ForcePKCS12 = []string{"emailProtection"}, true, true, true
+	dc := mk("domain-controller", "Domain controller (LDAPS, Kerberos)", "Active Directory domain controllers: LDAPS and Kerberos PKINIT / smart card logon",
+		UsageServerClient, rsaFirst, KeyRSA2048, 365, 825)
+	dc.ExtraEKUs, dc.ForcePKCS12 = []string{"kdc", "smartcardLogon"}, true
+	vpn := mk("vpn-gateway", "VPN gateway (IPsec, OpenVPN)", "IPsec/IKEv2 (strongSwan, Windows, iOS) and OpenVPN servers",
+		UsageServerClient, srvKeys, KeyECP256, 397, 825)
+	vpn.ExtraEKUs, vpn.AllowIP = []string{"ipsecIKE"}, true
+	return []Profile{server, sc, client, p12, acme, win, user, dc, vpn}
 }
 
 // Preset is a UI shortcut for a target application.

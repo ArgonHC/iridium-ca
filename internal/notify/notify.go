@@ -47,10 +47,11 @@ var Events = []struct{ ID, Label string }{
 	{"endpoint", "Monitored endpoints with problems (outdated, expiring, foreign, unreachable)"},
 	{"backup", "Backups missing or remote copies failing (system tenant only)"},
 	{"audit_checkpoint", "Signed audit checkpoints, for off-host tamper evidence (system tenant only)"},
+	{"system", "New Iridium releases and host security problems (system tenant only)"},
 }
 
 // systemOnly lists events available only in the system tenant.
-var systemOnly = map[string]bool{"sealed": true, "backup": true, "audit_checkpoint": true}
+var systemOnly = map[string]bool{"sealed": true, "backup": true, "audit_checkpoint": true, "system": true}
 
 // Channel is a notification target.
 type Channel struct {
@@ -94,6 +95,13 @@ type Service struct {
 	Monitor EndpointSource
 	// BackupDir is checked by the "backup" event.
 	BackupDir string
+	// System provides update and host check findings for the "system" event (optional).
+	System SystemSource
+}
+
+// SystemSource reports system-level findings; keys deduplicate them.
+type SystemSource interface {
+	SystemLines(now time.Time) (lines, keys []string)
 }
 
 // EndpointSource is implemented by monitor.Service.
@@ -478,6 +486,15 @@ func (s *Service) evaluate(t core.Tenant, r Rule, now time.Time) ([]string, []st
 				}
 				if k := "backup:remote:" + day; !allSent(k) {
 					lines, keys = append(lines, msg), append(keys, k)
+				}
+			}
+		}
+	case "system":
+		if s.System != nil {
+			l, k := s.System.SystemLines(now)
+			for i := range l {
+				if !allSent(k[i]) {
+					lines, keys = append(lines, l[i]), append(keys, k[i])
 				}
 			}
 		}

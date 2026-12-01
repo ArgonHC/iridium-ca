@@ -70,6 +70,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		if _, at := core.LatestBackup(s.Cfg.BackupDir); at.IsZero() || now.Sub(at) > 36*time.Hour {
 			warnings = append(warnings, "No local backup in the last 36 hours. Check the journal: journalctl -u iridium.")
 		}
+		if n := s.hostFails(); n > 0 {
+			warnings = append(warnings, fmt.Sprintf("The host security check found %d problem(s) that need action (see Host security).", n))
+		}
 		if st := s.Core.Settings(); st.RemoteURL != "" {
 			if rs := s.Core.RemoteBackupStatus(); rs.LastSuccess.IsZero() || now.Sub(rs.LastSuccess) > 48*time.Hour {
 				warnings = append(warnings, "The last remote backup copy is older than 48 hours. "+rs.LastError)
@@ -294,7 +297,8 @@ func (s *Server) issuePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) issuePost(w http.ResponseWriter, r *http.Request) {
 	a, tid := s.actor(r), s.tenantID(r)
 	in := core.IssueInput{TenantID: tid, CAID: r.PostFormValue("ca"), ProfileID: r.PostFormValue("profile"),
-		CommonName: r.PostFormValue("cn"), Organization: strings.TrimSpace(r.PostFormValue("org")),
+		CommonName: r.PostFormValue("cn"), Subject: pki.SubjectFields{Organization: r.PostFormValue("org"), OrgUnit: r.PostFormValue("ou"),
+			Locality: r.PostFormValue("locality"), Province: r.PostFormValue("province"), Country: r.PostFormValue("country")},
 		Names: pki.SplitNames(r.PostFormValue("names")), Days: atoi(r.PostFormValue("days"), 0), RenewedFrom: r.PostFormValue("renew")}
 	mode := r.PostFormValue("mode")
 	if mode == "csr" {

@@ -1,0 +1,34 @@
+{{define "content"}}
+<div class="page-head"><h1>Host security</h1></div>
+{{if not .Data.OK}}
+<section class="card">
+  <p>No host check report yet. The check runs daily as root (<code>iridium-host-check.timer</code>, installed by install.sh) because the Iridium service itself is sandboxed and cannot inspect the host.</p>
+<pre class="small" id="hc-run">sudo iridium host-check --write
+# daily from now on:
+sudo systemctl enable --now iridium-host-check.timer</pre>
+  <button type="button" class="btn small" data-copy="#hc-run">Copy</button>
+</section>
+{{else}}
+{{$r := .Data.R}}{{$n := .Data.Counts}}
+<div class="stats">
+  <div class="stat {{if ge .Data.Score 80}}ok{{else if ge .Data.Score 50}}warn{{else}}bad{{end}}"><span class="num">{{.Data.Score}}</span><span>Score (of 100)</span></div>
+  <div class="stat bad"><span class="num">{{index $n "fail"}}</span><span>Action required</span></div>
+  <div class="stat warn"><span class="num">{{index $n "warn"}}</span><span>Recommended</span></div>
+  <div class="stat"><span class="num">{{index $n "pass"}}</span><span>OK</span></div>
+  <div class="stat neutral"><span class="num">{{index $n "info"}}</span><span>Notes</span></div>
+</div>
+<p class="muted small">{{$r.Host}} · {{$r.OS.Name}}{{with $r.OS.Kernel}} · <span>kernel</span> {{.}}{{end}}{{with $r.Container}} · {{.}} <span>container</span>{{end}} · <span>checked</span> {{datetime $r.Generated}}{{if not $r.Root}} · <strong>without root, incomplete</strong>{{end}}</p>
+{{if .Data.Stale}}<p class="flash warn small">The report is older than two days. Is the timer running? <code>systemctl status iridium-host-check.timer</code></p>{{end}}
+{{range $r.Categories}}
+<section class="card">
+  <h2>{{.}}</h2>
+  <table class="data"><tbody>{{range $r.In .}}<tr>
+    <td class="nowrap"><span class="badge {{if eq .Status "pass"}}ok{{else if eq .Status "fail"}}bad{{else if eq .Status "warn"}}warn{{else}}neutral{{end}}">{{if eq .Status "pass"}}OK{{else if eq .Status "fail"}}Action required{{else if eq .Status "warn"}}Recommended{{else if eq .Status "skip"}}Not checked{{else}}Note{{end}}</span></td>
+    <td><strong>{{.Title}}</strong><div class="small">{{.Detail}}</div>
+      {{if .Fix}}{{if or (eq .Status "fail") (eq .Status "warn")}}<div class="check-fix">{{.Fix}}</div>{{else}}<details><summary class="small muted">Recommendation</summary><div class="check-fix">{{.Fix}}</div></details>{{end}}{{end}}</td>
+  </tr>{{end}}</tbody></table>
+</section>
+{{end}}
+<p class="muted small">Refresh now: <code>sudo systemctl start iridium-host-check.service</code> (or <code>sudo iridium host-check --write</code>). The guide <a href="https://github.com/ArgonHC/iridium-ca/blob/main/docs/HARDENING.md" target="_blank" rel="noopener noreferrer">HARDENING.md</a> explains each step, including SSH keys from Linux and Windows.</p>
+{{end}}
+{{end}}

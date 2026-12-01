@@ -32,20 +32,22 @@ const (
 // Provisioner binds an issuing CA, a profile and an enrolment policy to one
 // ACME directory.
 type Provisioner struct {
-	ID             string    `json:"id"`
-	TenantID       string    `json:"tenant_id"`
-	Slug           string    `json:"slug"`
-	Name           string    `json:"name"`
-	CAID           string    `json:"ca_id"`
-	ProfileID      string    `json:"profile_id"`
-	RequireEAB     bool      `json:"require_eab"`
-	Challenges     []string  `json:"challenges"`
-	AllowedDomains []string  `json:"allowed_domains"`
-	AllowIP        bool      `json:"allow_ip"`
-	SourceCIDRs    []string  `json:"source_cidrs"`
-	ValidityDays   int       `json:"validity_days"`
-	Enabled        bool      `json:"enabled"`
-	Created        time.Time `json:"created"`
+	ID             string   `json:"id"`
+	TenantID       string   `json:"tenant_id"`
+	Slug           string   `json:"slug"`
+	Name           string   `json:"name"`
+	CAID           string   `json:"ca_id"`
+	ProfileID      string   `json:"profile_id"`
+	RequireEAB     bool     `json:"require_eab"`
+	Challenges     []string `json:"challenges"`
+	AllowedDomains []string `json:"allowed_domains"`
+	AllowIP        bool     `json:"allow_ip"`
+	SourceCIDRs    []string `json:"source_cidrs"`
+	ValidityDays   int      `json:"validity_days"`
+	// SubjectFromTenant adds the tenant's default O/OU/L/ST/C to certificates.
+	SubjectFromTenant bool      `json:"subject_from_tenant,omitempty"`
+	Enabled           bool      `json:"enabled"`
+	Created           time.Time `json:"created"`
 }
 
 // Account is an ACME account.
@@ -174,17 +176,18 @@ func (s *Service) Provisioner(id string) (Provisioner, bool) {
 
 // ProvisionerInput creates a provisioner.
 type ProvisionerInput struct {
-	TenantID       string
-	Name           string
-	Slug           string
-	CAID           string
-	ProfileID      string
-	RequireEAB     bool
-	DNS01          bool
-	AllowIP        bool
-	AllowedDomains []string
-	SourceCIDRs    []string
-	ValidityDays   int
+	TenantID          string
+	Name              string
+	Slug              string
+	CAID              string
+	ProfileID         string
+	RequireEAB        bool
+	DNS01             bool
+	AllowIP           bool
+	AllowedDomains    []string
+	SourceCIDRs       []string
+	ValidityDays      int
+	SubjectFromTenant bool
 }
 
 // CreateProvisioner validates and stores a provisioner.
@@ -240,7 +243,7 @@ func (s *Service) CreateProvisioner(a core.Actor, in ProvisionerInput) (Provisio
 	}
 	p := Provisioner{ID: newID(), TenantID: in.TenantID, Slug: in.Slug, Name: strings.TrimSpace(in.Name), CAID: in.CAID, ProfileID: prof.ID,
 		RequireEAB: in.RequireEAB, Challenges: ch, AllowedDomains: doms, AllowIP: in.AllowIP, SourceCIDRs: in.SourceCIDRs,
-		ValidityDays: in.ValidityDays, Enabled: true, Created: time.Now().UTC()}
+		ValidityDays: in.ValidityDays, SubjectFromTenant: in.SubjectFromTenant, Enabled: true, Created: time.Now().UTC()}
 	if p.Name == "" {
 		p.Name = p.Slug
 	}

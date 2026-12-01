@@ -18,13 +18,17 @@ import (
 
 // IssueInput requests a leaf certificate. Supply either CSR or KeyType.
 type IssueInput struct {
-	TenantID      string
-	CAID          string
-	ProfileID     string
-	CSR           []byte
-	KeyType       string
-	CommonName    string
-	Organization  string
+	TenantID     string
+	CAID         string
+	ProfileID    string
+	CSR          []byte
+	KeyType      string
+	CommonName   string
+	Organization string // deprecated: use Subject
+	Subject      pki.SubjectFields
+	// SubjectMode: "" = explicit fields, then CSR subject, then tenant
+	// defaults; "tenant" = tenant defaults only; "minimal" = common name only.
+	SubjectMode   string
 	Names         []string
 	Days          int
 	Source        string // ui_csr, ui_keygen, acme, api, renew
@@ -71,10 +75,17 @@ func (c *Core) Issue(a Actor, in IssueInput) (*IssueResult, error) {
 	var key crypto.Signer
 	cn := strings.TrimSpace(in.CommonName)
 	names := in.Names
+	subject := in.Subject.Clean()
+	if subject.Organization == "" {
+		subject.Organization = strings.TrimSpace(in.Organization)
+	}
 	if len(in.CSR) > 0 {
 		csr, err := pki.ParseCSR(in.CSR)
 		if err != nil {
 			return nil, err
+		}
+		if in.SubjectMode == "" {
+			subject = subject.Merge(pki.FromName(csr.Subject))
 		}
 		pub = csr.PublicKey
 		if len(names) == 0 {
@@ -116,7 +127,15 @@ func (c *Core) Issue(a Actor, in IssueInput) (*IssueResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	x, err := pki.IssueLeaf(pki.LeafRequest{PublicKey: pub, CommonName: cn, Organization: in.Organization, SANs: sans, Profile: prof,
+	switch in.SubjectMode {
+	case "minimal":
+		subject = pki.SubjectFields{}
+	case "tenant":
+		subject = t.DefaultSubject
+	default:
+		subject = subject.Merge(t.DefaultSubject)
+	}
+	x, err := pki.IssueLeaf(pki.LeafRequest{PublicKey: pub, CommonName: cn, Subject: subject, SANs: sans, Profile: prof,
 		Days: in.Days, Issuer: ca.Cert(), Signer: signer, CRLURL: c.CRLURL(ca), IssuerURL: c.CertURL(ca)}, c.Now())
 	if err != nil {
 		return nil, err
@@ -354,7 +373,10 @@ func (c *Core) Renew(a Actor, certID string, keyType string, revokeOld bool) (*I
 		return nil, err
 	}
 	in := IssueInput{TenantID: old.TenantID, CAID: old.IssuerID, ProfileID: old.ProfileID, CommonName: old.CommonName,
-		Names: stripSANPrefixes(old.SANs), Source: "renew", RenewedFrom: old.ID}
+		Names: stripSANPrefixes(old.SANs), Source: "renew", RenewedFrom: old.ID, SubjectMode: "minimal"}
+	if x, _, err := c.CertX509(a, certID); err == nil {
+		in.Subject, in.SubjectMode = pki.FromName(x.Subject), ""
+	}
 	if ca, err := c.CA(old.IssuerID); err != nil || ca.Status != StatusActive || (ca.Kind == KindRoot && !ca.IssuesLeaves) {
 		if cas := c.IssuingCAs(old.TenantID); len(cas) > 0 {
 			in.CAID = cas[0].ID
@@ -415,7 +437,7 @@ func (c *Core) issueForKey(a Actor, in IssueInput, pub crypto.PublicKey) (*Issue
 	if err != nil {
 		return nil, err
 	}
-	x, err := pki.IssueLeaf(pki.LeafRequest{PublicKey: pub, CommonName: in.CommonName, SANs: sans, Profile: prof, Issuer: ca.Cert(),
+	x, err := pki.IssueLeaf(pki.LeafRequest{PublicKey: pub, CommonName: in.CommonName, Subject: in.Subject, SANs: sans, Profile: prof, Issuer: ca.Cert(),
 		Signer: signer, CRLURL: c.CRLURL(ca), IssuerURL: c.CertURL(ca)}, c.Now())
 	if err != nil {
 		return nil, err

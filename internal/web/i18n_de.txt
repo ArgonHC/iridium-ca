@@ -640,3 +640,132 @@ foreign	fremd
 unreachable	nicht erreichbar
 mismatch	Name passt nicht
 ok	ok
+SSH certificates	SSH-Zertifikate
+OpenSSH certificates replace	OpenSSH-Zertifikate ersetzen
+warnings and scattered	-Warnungen und verstreute
+files: servers trust one user CA, clients trust one host CA. They are a different format than X.509 and use their own CAs.	-Dateien: Server vertrauen einer Benutzer-CA, Clients einer Host-CA. Das Format unterscheidet sich von X.509 und nutzt eigene CAs.
+SSH CAs	SSH-CAs
+No SSH CA yet. Create one for hosts and one for users.	Noch keine SSH-CA. Lege eine für Hosts und eine für Benutzer an.
+Host CA	Host-CA
+User CA	Benutzer-CA
+Create SSH CA	SSH-CA anlegen
+Sign a public key	Öffentlichen Schlüssel signieren
+Public key	Öffentlicher Schlüssel
+(contents of the *.pub file, e.g. /etc/ssh/ssh_host_ed25519_key.pub or ~/.ssh/id_ed25519.pub)	(Inhalt der *.pub-Datei, z. B. /etc/ssh/ssh_host_ed25519_key.pub oder ~/.ssh/id_ed25519.pub)
+Or upload:	Oder hochladen:
+(hosts: DNS names and IPs the clients use; users: login names; comma or line separated)	(Hosts: DNS-Namen und IPs, die Clients verwenden; Benutzer: Login-Namen; durch Komma oder Zeilen getrennt)
+Key ID	Key-ID
+(shown in sshd logs; default: first principal)	(erscheint in den sshd-Logs; Standard: erster Principal)
+Hours	Stunden
+User certificate options	Optionen für Benutzerzertifikate
+Permissions	Berechtigungen
+(optional)	(optional)
+(optional, e.g. 10.0.0.0/8,192.168.1.5)	(optional, z. B. 10.0.0.0/8,192.168.1.5)
+Sign	Signieren
+No SSH certificates yet.	Noch keine SSH-Zertifikate.
+Set up servers and clients	Server und Clients einrichten
+Server: host certificate and trusted user CA	Server: Host-Zertifikat und vertrauenswürdige Benutzer-CA
+Refresh	Aktualisiere
+regularly (e.g. a daily timer). If the file is missing or unreadable, sshd rejects all public-key logins. Principals in user certificates are login names; restrict them per account with	regelmäßig (z. B. mit einem täglichen Timer). Fehlt die Datei oder ist sie nicht lesbar, lehnt sshd alle Schlüssel-Logins ab. Principals in Benutzerzertifikaten sind Login-Namen; pro Konto einschränken mit
+if needed.	falls nötig.
+Clients: trust host certificates	Clients: Host-Zertifikaten vertrauen
+The line is	Die Zeile lautet
+: every host certificate for these names is accepted without a fingerprint prompt.	: Jedes Host-Zertifikat für diese Namen wird ohne Fingerprint-Abfrage akzeptiert.
+Users: certificate for a personal key	Benutzer: Zertifikat für einen persönlichen Schlüssel
+Automation: renew a host certificate with the API	Automatisierung: Host-Zertifikat per API erneuern
+name (optional)	Name (optional)
+host 365 / user 30	Host 365 / Benutzer 30
+SSH certificate	SSH-Zertifikat
+Valid	Gültig
+Critical options	Kritische Optionen
+Extensions	Erweiterungen
+Save it next to the host key, e.g.	Neben dem Host-Schlüssel speichern, z. B.
+, and add	, und
+to sshd_config (see the SSH page).	in sshd_config eintragen (siehe SSH-Seite).
+Save it next to the private key, e.g.	Neben dem privaten Schlüssel speichern, z. B.
+; ssh uses it automatically.	; ssh verwendet es automatisch.
+SSH CA created. Distribute its public key as described below.	SSH-CA angelegt. Verteile ihren öffentlichen Schlüssel wie unten beschrieben.
+SSH certificate revoked. Servers pick it up from the revoked-keys list (see below).	SSH-Zertifikat gesperrt. Server übernehmen es aus der Sperrliste (siehe unten).
+Host security	Host-Sicherheit
+No host check report yet. The check runs daily as root (	Noch kein Bericht der Host-Prüfung. Die Prüfung läuft täglich als root (
+, installed by install.sh) because the Iridium service itself is sandboxed and cannot inspect the host.	, von install.sh eingerichtet), weil der Iridium-Dienst selbst abgeschottet ist und den Host nicht prüfen kann.
+Score (of 100)	Punkte (von 100)
+Action required	Handlungsbedarf
+Recommended	Empfohlen
+Notes	Hinweise
+kernel	Kernel
+container	Container
+checked	geprüft
+without root, incomplete	ohne root, unvollständig
+The report is older than two days. Is the timer running?	Der Bericht ist älter als zwei Tage. Läuft der Timer?
+Not checked	Nicht geprüft
+Note	Hinweis
+Recommendation	Empfehlung
+Refresh now:	Jetzt aktualisieren:
+(or	(oder
+). The guide	). Die Anleitung
+explains each step, including SSH keys from Linux and Windows.	erklärt jeden Schritt, auch SSH-Schlüssel unter Linux und Windows.
+Installed	Installiert
+Latest release	Neueste Version
+update available	Update verfügbar
+not checked yet	noch nicht geprüft
+Last check	Letzte Prüfung
+Update check	Update-Prüfung
+disabled (	deaktiviert (
+Check now	Jetzt prüfen
+Update on the server (backup, migration and automatic rollback included):	Update auf dem Server (mit Backup, Migration und automatischem Rollback):
+Release notes for	Versionshinweise zu
+Iridium asks api.github.com once a day for the latest release (only the version is sent, as User-Agent). Disable it on air-gapped hosts with	Iridium fragt einmal täglich api.github.com nach der neuesten Version (gesendet wird nur die eigene Version als User-Agent). Auf Hosts ohne Internet abschalten mit
+in /etc/iridium/iridium.toml. Notification rule “New Iridium releases and host security problems” sends it by e-mail or webhook.	in /etc/iridium/iridium.toml. Die Benachrichtigungsregel „Neue Iridium-Versionen und Probleme der Host-Sicherheit“ meldet es per E-Mail oder Webhook.
+Update:	Update:
+Update available!	Update verfügbar!
+— installed:	– installiert:
+Release notes	Versionshinweise
+How to update	So aktualisierst du
+The update check is disabled ([updates] check = false in iridium.toml).	Die Update-Prüfung ist abgeschaltet ([updates] check = false in iridium.toml).
+New Iridium releases and host security problems (system tenant only)	Neue Iridium-Versionen und Probleme der Host-Sicherheit (nur System-Mandant)
+Subject and validity	Subject und Gültigkeit
+(optional; user certificates: the person's name)	(optional; Benutzerzertifikate: Name der Person)
+Organisation (O)	Organisation (O)
+Organisational unit (OU)	Organisationseinheit (OU)
+City / locality (L)	Ort (L)
+State / province (ST)	Bundesland / Region (ST)
+Country (C)	Land (C)
+(two letters, e.g. DE)	(zwei Buchstaben, z. B. DE)
+Pre-filled from the tenant settings. With a CSR, empty fields are taken from the CSR's subject. Names can also be	Vorbelegt aus den Mandanten-Einstellungen. Bei einem CSR werden leere Felder aus dessen Subject übernommen. Namen können auch
+(user profile).	sein (Profil „user“).
+Default certificate subject	Standard-Subject für Zertifikate
+Pre-fills the organisation fields when certificates are issued in the UI or via the API. ACME directories can add them too.	Belegt die Organisationsfelder beim Ausstellen in der Oberfläche und per API vor. ACME-Verzeichnisse können sie ebenfalls eintragen.
+User principal names (UPN)	User Principal Names (UPN)
+Additional extended key usages	Zusätzliche erweiterte Schlüsselverwendungen
+Add the tenant's organisation fields (O, OU, L, ST, C) to certificates	Organisationsfelder des Mandanten (O, OU, L, ST, C) in Zertifikate übernehmen
+Operating system	Betriebssystem
+systemd version	systemd-Version
+Complete results	Vollständige Ergebnisse
+Reboot required	Neustart erforderlich
+SSH server	SSH-Server
+SSH keys for logins	SSH-Schlüssel für Anmeldungen
+Weak SSH keys	Schwache SSH-Schlüssel
+Password logins over SSH	Passwort-Anmeldung per SSH
+Root login over SSH	Root-Anmeldung per SSH
+Empty passwords	Leere Passwörter
+Brute-force protection	Schutz vor Brute-Force
+Session settings	Sitzungseinstellungen
+Network services	Netzwerkdienste
+Automatic security updates	Automatische Sicherheitsupdates
+Time synchronisation	Zeitsynchronisation
+Mandatory access control	Mandatory Access Control
+Additional root accounts	Zusätzliche root-Konten
+Accounts without password	Konten ohne Passwort
+Accounts with a login shell	Konten mit Login-Shell
+sudo without password	sudo ohne Passwort
+Configuration file	Konfigurationsdatei
+Data directory	Datenverzeichnis
+Program file	Programmdatei
+Service sandbox	Dienst-Sandbox
+Free disk space	Freier Speicherplatz
+Disk encryption	Festplattenverschlüsselung
+Kernel settings	Kernel-Einstellungen
+Network	Netzwerk
+Accounts	Konten
+Storage	Speicher

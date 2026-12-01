@@ -37,7 +37,11 @@
       <label class="check inline"><input type="checkbox" name="ip" {{if $e.AllowIP}}checked{{end}}> IP addresses</label>
       <label class="check inline"><input type="checkbox" name="email" {{if $e.AllowEmail}}checked{{end}}> E-mail</label>
       <label class="check inline"><input type="checkbox" name="uri" {{if $e.AllowURI}}checked{{end}}> URIs</label>
+      <label class="check inline"><input type="checkbox" name="upn" {{if $e.AllowUPN}}checked{{end}}> User principal names (UPN)</label>
       <label class="check inline"><input type="checkbox" name="p12" {{if $e.ForcePKCS12}}checked{{end}}> Force PKCS#12 output</label>
+    </fieldset>
+    <fieldset class="field span2"><legend>Additional extended key usages</legend>
+      {{range $x := .Data.ExtraEKUs}}<label class="check"><input type="checkbox" name="ekus" value="{{$x.ID}}" {{range $e.ExtraEKUs}}{{if eq . $x.ID}}checked{{end}}{{end}}> {{$x.Label}}</label>{{end}}
     </fieldset>
     <div class="span2"><button class="btn primary">Save profile</button></div>
   </form>

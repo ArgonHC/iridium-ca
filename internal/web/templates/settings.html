@@ -70,4 +70,23 @@
 {{end}}</textarea></label>
   <div class="span2"><button class="btn primary">Save settings</button></div>
 </form>
+<section class="card" id="updates">
+  <h2>Updates</h2>
+  {{$u := .Data.Update}}
+  <dl class="kv">
+    <dt>Installed</dt><dd>{{.Version}}</dd>
+    {{if $u.Enabled}}
+    <dt>Latest release</dt><dd>{{if $u.Latest.Tag}}{{$u.Latest.Tag}} ({{date $u.Latest.Published}}){{if $u.Available}} <span class="badge ok">update available</span>{{end}}{{else}}not checked yet{{end}}</dd>
+    <dt>Last check</dt><dd>{{if $u.Checked.IsZero}}—{{else}}{{datetime $u.Checked}}{{end}}{{with $u.Err}} <span class="badge bad">{{.}}</span>{{end}}</dd>
+    {{else}}
+    <dt>Update check</dt><dd>disabled (<code>[updates] check = false</code>)</dd>
+    {{end}}
+  </dl>
+  {{if $u.Enabled}}<form method="post" action="/settings/update-check"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Check now</button></form>{{end}}
+  <p class="small">Update on the server (backup, migration and automatic rollback included):</p>
+<pre class="small" id="upd-cmd">sudo /opt/iridium/update.sh{{if $u.Available}} --version {{$u.Latest.Tag}}{{end}}</pre>
+  <button type="button" class="btn small" data-copy="#upd-cmd">Copy</button>
+  {{if $u.Available}}<p class="small"><a href="{{$u.Latest.URL}}" target="_blank" rel="noopener noreferrer">Release notes for {{$u.Latest.Tag}}</a></p>{{end}}
+  <p class="muted small">Iridium asks api.github.com once a day for the latest release (only the version is sent, as User-Agent). Disable it on air-gapped hosts with <code>[updates] check = false</code> in /etc/iridium/iridium.toml. Notification rule “New Iridium releases and host security problems” sends it by e-mail or webhook.</p>
+</section>
 {{end}}

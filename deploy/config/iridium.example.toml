@@ -58,6 +58,13 @@ allow_loopback = false
 # Forward every audit entry and signed checkpoint to a remote syslog server.
 # syslog = "udp://192.168.1.10:514"
 
+[updates]
+# Ask GitHub once a day whether a newer release exists (GET to api.github.com,
+# no data about this installation is sent besides the version in the User-Agent).
+# Super admins see "Update available" in the web UI. Set to false on air-gapped hosts.
+check = true
+# repo = "ArgonHC/iridium-ca"
+
 [session]
 idle_minutes = 30
 max_hours    = 12

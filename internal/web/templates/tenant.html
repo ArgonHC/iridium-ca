@@ -10,6 +10,16 @@
   <label class="field">Allowed IP ranges<textarea name="ips" rows="4" class="mono small" {{if not .Super}}readonly{{end}}>{{range $t.AllowedIPRanges}}{{.}}
 {{end}}</textarea></label>
   <p class="span2 muted small">Empty lists allow any name. Changing domains does not alter existing name-constrained CAs; re-issue them to apply new constraints.</p>
+  <fieldset class="field span2"><legend>Default certificate subject</legend>
+    <p class="muted small">Pre-fills the organisation fields when certificates are issued in the UI or via the API. ACME directories can add them too.</p>
+    <div class="form-grid">
+      <label class="field">Organisation (O)<input name="subj_o" value="{{$t.DefaultSubject.Organization}}" maxlength="64"></label>
+      <label class="field">Organisational unit (OU)<input name="subj_ou" value="{{$t.DefaultSubject.OrgUnit}}" maxlength="64"></label>
+      <label class="field">City / locality (L)<input name="subj_l" value="{{$t.DefaultSubject.Locality}}" maxlength="128"></label>
+      <label class="field">State / province (ST)<input name="subj_st" value="{{$t.DefaultSubject.Province}}" maxlength="128"></label>
+      <label class="field">Country (C)<input name="subj_c" value="{{$t.DefaultSubject.Country}}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="DE"></label>
+    </div>
+  </fieldset>
   <fieldset class="field span2"><legend>Policies</legend>
     <label class="check"><input type="checkbox" name="mfa_all" {{if $t.MFAForAll}}checked{{end}}> Require two-factor authentication for all users (admins always need it)</label>
     <label class="check"><input type="checkbox" name="op_revoke" {{if $t.OperatorCanRevoke}}checked{{end}}> Operators may revoke certificates</label>

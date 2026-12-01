@@ -18,7 +18,8 @@ directory.
  | internal/web          |  | internal/acme        |  | web.RepoHandler           |
  | headers, CSP, CSRF,   |  | JWS/JWK, nonces, EAB |  | /ca/{tenant}/{ca}.crt     |
  | sessions, TOTP, RBAC  |  | orders, HTTP-01,     |  | /crl/{tenant}/{ca}.crl    |
- | templates (embedded)  |  | DNS-01, finalize     |  | no cookies, read-only     |
+ | templates (embedded)  |  | DNS-01, finalize     |  | /ssh/{tenant}/...         |
+ |                       |  |                      |  | no cookies, read-only     |
  +-----------+-----------+  +----------+-----------+  +-------------+-------------+
              +-------------------------+----------------------------+
                                        v
@@ -39,6 +40,10 @@ directory.
  internal/offline  air-gapped root vault (`iridium offline`)
  internal/monitor  endpoint monitoring and network discovery
  internal/qr       QR code encoder (TOTP enrolment, trust page)
+ internal/sshca    OpenSSH certificate format (PROTOCOL.certkeys), Ed25519 CA signatures
+ internal/update   daily GitHub release check (update banner, metric, notification)
+ internal/hostcheck host hardening checks; run as root by iridium-host-check.timer,
+                   result in <data_dir>/host-check.json, shown in the UI
  internal/web      also: REST API (/api/v1), Prometheus /metrics, German UI (i18n pass)
  internal/cli      command line; cmd/iridium is the entry point
 ```
@@ -123,6 +128,27 @@ deliveries are retried next run. Superseded (renewed) and revoked
 certificates are skipped. Webhook targets must be on the super admin's
 allowlist, redirects are not followed, timeout 10 s.
 
+### SSH certificates
+
+SSH CAs are Ed25519 keys stored like X.509 CA keys (`ca_keys`, envelope
+encrypted with the tenant DEK) and signed through the same `core.Signer`.
+`internal/sshca` writes the OpenSSH certificate format directly (key fields,
+serial, type, key ID, principals, validity, critical options, extensions,
+CA key, signature). Tests parse and verify every certificate, and in CI
+OpenSSH's `ssh-keygen -L` parses Ed25519, ECDSA and RSA host and user
+certificates (which includes checking the CA signature). Host principals obey the tenant's domain policy. Revocation
+publishes the subject keys as a plain `RevokedKeys` list; KRL files are not
+used.
+
+### Host check and update check
+
+The service is sandboxed (`ProtectSystem=strict`, own user) and cannot
+inspect the host. `iridium host-check` therefore runs as a separate root
+oneshot unit with a read-only sandbox, writes a JSON report owned by the
+service user, and the web UI only reads it. The update check is a daily GET
+to `api.github.com/repos/<repo>/releases/latest`; tags are parsed as
+semantic versions and the release URL is restricted to `github.com`.
+
 ## Data storage
 
 `internal/store` is a small embedded document store: named tables of JSON
@@ -159,6 +185,7 @@ records, serialisable transactions, durable commits.
 | `api_tokens` | API tokens (SHA-256 of the token, user, expiry) |
 | `endpoints` | monitored TLS endpoints and their last result |
 | `syslog_pos` | position of the audit syslog forwarder |
+| `ssh_cas`, `ssh_certs` | SSH CAs (key in `ca_keys`) and issued SSH certificates |
 
 Tenant scoping is enforced in `core` (every function takes an `Actor` and
 checks `Can(actor, permission, tenantID)`), not only in HTTP handlers.
@@ -245,7 +272,11 @@ implemented in the repository with tests against reference implementations:
 - 0.2 (done): signed releases and SBOM, TOTP QR code, interop CI, ARI,
   endpoint monitoring, REST API and metrics, WebDAV backup copies,
   migration assistant, appliance presets, German UI.
-- 0.3: SQLite storage backend and Argon2id (once dependencies are vendored).
+- 0.3 (done): SSH certificate authority, enterprise profiles (Windows,
+  domain controllers, users, VPN), subject fields, update check, host
+  security check, Ubuntu/RHEL family/SUSE support.
+- 0.4: SQLite storage backend and Argon2id (once dependencies are vendored),
+  `.deb`/`.rpm` packages, SCEP or EST for device enrolment.
 - 1.0: community security review, per-tenant ACME host names, JSON API.
-- Later: OCSP, PostgreSQL, PKCS#11/HSM, WebAuthn, OIDC/LDAP, `.deb` package,
-  Prometheus metrics, four-eyes approval for CA operations.
+- Later: OCSP, PostgreSQL, PKCS#11/HSM, WebAuthn, OIDC/LDAP, four-eyes
+  approval for CA operations.

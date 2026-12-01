@@ -49,6 +49,10 @@ The client must trust the Iridium root (see INSTALL.md section 6); use
 | POST | `/api/v1/acme/directories` | create a directory |
 | POST | `/api/v1/acme/directories/{slug}/eab` | create an EAB key (shown once) |
 | GET | `/api/v1/endpoints` | monitored endpoints and their status |
+| GET | `/api/v1/ssh/cas` | SSH CAs of the tenant (host and user) with public keys |
+| GET | `/api/v1/ssh/certs` | SSH certificates |
+| POST | `/api/v1/ssh/sign` | sign an SSH public key (see below) |
+| POST | `/api/v1/ssh/certs/{id}/revoke` | revoke an SSH certificate (adds the key to `revoked_keys`) |
 | GET | `/metrics` | Prometheus metrics (same token) |
 
 Errors are JSON: `{"error": "..."}` with status 400 (invalid input), 401
@@ -66,7 +70,18 @@ jq -r '.certificate_pem, .chain_pem' issued.json > fullchain.pem
 
 Body fields: `csr` (PEM), `names` (DNS names and IPs; default: the CSR's
 names), `common_name`, `profile` (ID like `builtin:tls-server` or a slug),
-`ca` (CA ID; default: the tenant's first issuing CA), `days`.
+`ca` (CA ID; default: the tenant's first issuing CA), `days`, `subject`.
+
+`names` also accepts `email:` and — in profiles that allow it, such as
+`builtin:user` — `upn:` entries (`"upn:jane@corp.example.com"`).
+
+`subject` sets the organisation fields; without it the CSR's subject fields
+are used, then the tenant defaults:
+
+```json
+"subject": {"organization": "Example Corp", "org_unit": "IT", "locality": "Munich",
+            "province": "Bavaria", "country": "DE"}
+```
 
 ### Server-side key generation
 
@@ -88,6 +103,40 @@ curl -fsS -H "Authorization: Bearer $TOKEN" -X POST "$IRIDIUM/api/v1/acme/direct
   -d '{"label":"web01"}'
 # -> {"directory": "...", "eab_kid": "kid-...", "eab_hmac_key": "..."}
 ```
+
+### SSH certificates
+
+```bash
+# host certificate, signed by the tenant's first active host CA ("host"), default 365 days
+jq -n --arg k "$(cat /etc/ssh/ssh_host_ed25519_key.pub)" --arg h "$(hostname -f)" \
+  '{ca: "host", public_key: $k, principals: [$h]}' |
+  curl -fsS -H "Authorization: Bearer $TOKEN" -X POST "$IRIDIUM/api/v1/ssh/sign" -d @- |
+  jq -r .certificate > ssh_host_ed25519_key-cert.pub
+
+# user certificate for 8 hours, only from the admin network
+jq -n --arg k "$(cat ~/.ssh/id_ed25519.pub)" \
+  '{ca: "user", public_key: $k, principals: ["alice"], hours: 8, source_address: "10.10.0.0/16"}' |
+  curl -fsS -H "Authorization: Bearer $TOKEN" -X POST "$IRIDIUM/api/v1/ssh/sign" -d @- |
+  jq -r .certificate > ~/.ssh/id_ed25519-cert.pub
+```
+
+Body fields: `ca` (SSH CA ID, or `host` / `user` for the tenant's first
+active CA of that kind), `public_key` (OpenSSH format: Ed25519, ECDSA or RSA
+≥ 2048 bits), `principals` (host names / login names), `key_id` (default:
+first principal), `days`, `hours`, and for user certificates
+`force_command`, `source_address` and `extensions` (default:
+`permit-X11-forwarding`, `permit-agent-forwarding`,
+`permit-port-forwarding`, `permit-pty`, `permit-user-rc`; `[]` for none).
+Host principals must lie within the tenant's allowed domains. Validity:
+hosts 365 days by default (max 825), users 30 days (max 365).
+
+The response (201) contains `certificate` (one line for the `-cert.pub`
+file), `serial`, `valid_after`, `valid_before`, `fingerprint` and `id`.
+Requires the *issue* permission (operator role).
+
+Public files for servers and clients (no token, served by the repository on
+port 80): `/ssh/<tenant>/user-ca.pub`, `/ssh/<tenant>/host-ca.pub`,
+`/ssh/<tenant>/known_hosts`, `/ssh/<tenant>/revoked_keys`.
 
 ## Ansible
 
@@ -147,7 +196,9 @@ Metrics: `iridium_up`, `iridium_sealed`, `iridium_build_info`,
 `iridium_endpoint_ok{tenant,endpoint,status}`, and for super admins
 `iridium_backup_last_timestamp_seconds`,
 `iridium_backup_remote_last_success_timestamp_seconds`,
-`iridium_audit_entries`.
+`iridium_audit_entries`, `iridium_update_available{latest}` (after the first
+update check), `iridium_host_check_findings{status}` and
+`iridium_host_check_timestamp_seconds`.
 
 Example alert:
 
@@ -157,4 +208,9 @@ Example alert:
   labels: {severity: warning}
   annotations:
     summary: "{{ $labels.cn }} expires in less than 7 days"
+- alert: IridiumHostCheckFailures
+  expr: iridium_host_check_findings{status="fail"} > 0
+  labels: {severity: warning}
+  annotations:
+    summary: "The Iridium host security check reports problems"
 ```

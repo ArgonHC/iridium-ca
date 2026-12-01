@@ -23,9 +23,11 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/buildinfo"
 	"github.com/ArgonHC/iridium-ca/internal/config"
 	"github.com/ArgonHC/iridium-ca/internal/core"
+	"github.com/ArgonHC/iridium-ca/internal/hostcheck"
 	"github.com/ArgonHC/iridium-ca/internal/monitor"
 	"github.com/ArgonHC/iridium-ca/internal/notify"
 	"github.com/ArgonHC/iridium-ca/internal/store"
+	"github.com/ArgonHC/iridium-ca/internal/update"
 	"github.com/ArgonHC/iridium-ca/internal/web"
 )
 
@@ -182,8 +184,10 @@ func Serve(ctx context.Context, cfg *config.Config, cfgPath string, log *slog.Lo
 		return err
 	}
 	mon := monitor.New(c)
+	upd := update.New(cfg.UpdateRepo, buildinfo.Version, cfg.UpdateCheck)
 	notifier.Monitor, notifier.BackupDir = mon, cfg.BackupDir
-	ws.ACME, ws.Notify, ws.Monitor, ws.TLS = acmeSvc, notifier, mon, tlsMgr
+	notifier.System = systemSource{upd: upd, dataDir: cfg.DataDir}
+	ws.ACME, ws.Notify, ws.Monitor, ws.TLS, ws.Updates = acmeSvc, notifier, mon, tlsMgr, upd
 	acmeSrv := acme.NewServer(acmeSvc, acme.NewValidator(cfg.ACMEHTTP01Port, cfg.ACMEDNSResolvers, cfg.ACMEAllowLoopback), log)
 
 	c.OnUnseal = func() {
@@ -263,7 +267,7 @@ func Serve(ctx context.Context, cfg *config.Config, cfgPath string, log *slog.Lo
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		scheduler(ctx, cfg, cfgPath, c, tlsMgr, acmeSvc, notifier, ws, mon, log)
+		scheduler(ctx, cfg, cfgPath, c, tlsMgr, acmeSvc, notifier, ws, mon, upd, log)
 	}()
 
 	select {
@@ -288,10 +292,12 @@ func state(c *core.Core) string {
 	return "sealed - unseal in the web UI"
 }
 
-func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.Core, tlsMgr *web.TLSManager, acmeSvc *acme.Service, n *notify.Service, ws *web.Server, mon *monitor.Service, log *slog.Logger) {
+func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.Core, tlsMgr *web.TLSManager, acmeSvc *acme.Service, n *notify.Service, ws *web.Server, mon *monitor.Service, upd *update.Checker, log *slog.Logger) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var lastMaintain, lastHourly, lastEndpoints time.Time
+	// First update check two minutes after start, then daily.
+	lastUpdate := time.Now().Add(-24*time.Hour + 2*time.Minute)
 	fwd := newSyslogForwarder(cfg.AuditSyslog, log)
 	checkpoint := func() {
 		cp := c.MakeCheckpoint()
@@ -309,6 +315,19 @@ func scheduler(ctx context.Context, cfg *config.Config, cfgPath string, c *core.
 		if now.Sub(lastEndpoints) >= 6*time.Hour {
 			lastEndpoints = now
 			go mon.CheckAll("*")
+		}
+		if cfg.UpdateCheck && now.Sub(lastUpdate) >= 24*time.Hour {
+			lastUpdate = now
+			go func() {
+				before := upd.Status().Latest.Tag
+				st := upd.Check()
+				switch {
+				case st.Err != "":
+					log.Warn("update check failed", "err", st.Err)
+				case st.Available && st.Latest.Tag != before:
+					log.Info("update available", "installed", st.Current, "latest", st.Latest.Tag, "url", st.Latest.URL)
+				}
+			}()
 		}
 		if now.Sub(lastHourly) >= time.Hour {
 			lastHourly = now
@@ -370,4 +389,16 @@ func sdNotify(state string) {
 	}
 	defer conn.Close()
 	conn.Write([]byte(state))
+}
+
+// systemSource feeds the "system" notification event.
+type systemSource struct {
+	upd     *update.Checker
+	dataDir string
+}
+
+func (s systemSource) SystemLines(now time.Time) (lines, keys []string) {
+	lines, keys = s.upd.SystemLines()
+	l, k := hostcheck.SystemLines(s.dataDir, now)
+	return append(lines, l...), append(keys, k...)
 }

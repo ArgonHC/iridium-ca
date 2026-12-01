@@ -295,7 +295,7 @@ func (s *Server) profilesPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.render(w, r, "profiles", "Profiles", "profiles", map[string]any{"Profiles": s.Core.Profiles(tid), "Edit": edit, "KeyTypes": pki.AllKeyTypes, "Presets": pki.Presets})
+	s.render(w, r, "profiles", "Profiles", "profiles", map[string]any{"Profiles": s.Core.Profiles(tid), "Edit": edit, "KeyTypes": pki.AllKeyTypes, "Presets": pki.Presets, "ExtraEKUs": pki.ExtraEKUs})
 }
 
 func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +306,8 @@ func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
 		Usage: r.PostFormValue("usage"), KeyTypes: r.PostForm["keytypes"], DefaultKeyType: r.PostFormValue("default_key"),
 		DefaultDays: atoi(r.PostFormValue("default_days"), 0), MaxDays: atoi(r.PostFormValue("max_days"), 0),
 		AllowWildcard: r.PostFormValue("wildcard") == "on", AllowIP: r.PostFormValue("ip") == "on", AllowEmail: r.PostFormValue("email") == "on",
-		AllowURI: r.PostFormValue("uri") == "on", ForcePKCS12: r.PostFormValue("p12") == "on"}
+		AllowURI: r.PostFormValue("uri") == "on", ForcePKCS12: r.PostFormValue("p12") == "on", AllowUPN: r.PostFormValue("upn") == "on",
+		ExtraEKUs: r.PostForm["ekus"]}
 	saved, err := s.Core.SaveProfile(s.actor(r), s.tenantID(r), p)
 	if err != nil {
 		s.flashErr(r, err)
@@ -382,6 +383,8 @@ func (s *Server) tenantSettingsPost(w http.ResponseWriter, r *http.Request) {
 	if s.actor(r).Role == core.RoleSuperAdmin {
 		in.AllowedDomains, in.AllowedIPRanges = lines(r.PostFormValue("domains")), lines(r.PostFormValue("ips"))
 	}
+	in.DefaultSubject = &pki.SubjectFields{Organization: r.PostFormValue("subj_o"), OrgUnit: r.PostFormValue("subj_ou"),
+		Locality: r.PostFormValue("subj_l"), Province: r.PostFormValue("subj_st"), Country: r.PostFormValue("subj_c")}
 	if err := s.Core.UpdateTenant(s.actor(r), t.ID, in); err != nil {
 		s.flashErr(r, err)
 	} else {
@@ -505,7 +508,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "settings", "Settings", "settings", map[string]any{"S": s.Core.Settings(), "Slots": s.Core.Slots(),
-		"UnsealedAt": s.Core.Keys.UnsealedAt(), "Cfg": s.Cfg, "Remote": s.Core.RemoteBackupStatus(), "ServiceNames": ServiceNames(s.Cfg)})
+		"UnsealedAt": s.Core.Keys.UnsealedAt(), "Cfg": s.Cfg, "Remote": s.Core.RemoteBackupStatus(), "ServiceNames": ServiceNames(s.Cfg), "Update": s.updateStatus()})
 }
 
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {

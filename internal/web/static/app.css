@@ -95,6 +95,10 @@ table.data th.num, table.data td.num { text-align: right; }
 .flash, .banner { border-radius: var(--radius); padding: .7rem 1rem; margin-bottom: 1rem; border: 1px solid; }
 .flash.ok { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .flash.bad, .banner.bad { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.banner.info { background: var(--accent-soft); color: var(--text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.badge.tiny { font-size: .7rem; text-decoration: none; }
+.check-fix { white-space: pre-wrap; font-family: var(--mono); font-size: .8rem; background: var(--surface-2); border-radius: var(--radius); padding: .5rem .7rem; margin: .4rem 0 0; }
+.score { font-size: 2rem; font-weight: 700; line-height: 1; }
 .flash.warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 
 /* forms */

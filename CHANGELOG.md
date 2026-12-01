@@ -4,6 +4,61 @@ All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 contain breaking changes, which `update.sh` migrates automatically.
 
+## v0.3.0
+
+### Platforms and installation
+- Supported distributions: **Debian 12/13, Ubuntu 22.04/24.04 LTS, Red Hat Enterprise Linux,
+  Rocky Linux, AlmaLinux and CentOS Stream 9/10, openSUSE Leap and SLES 15 SP6+** (amd64, arm64).
+- `install.sh` detects the distribution and uses apt, dnf or zypper; works with systemd 247+
+  (app key as root-only file below systemd 250); finds OpenSSL 3 (`openssl-3` on SUSE 15);
+  labels the binary `bin_t` on SELinux systems (persistent with `semanage`, also in `update.sh`);
+  offers to open the ports in firewalld or ufw (`--open-firewall`).
+- New installer modes: `--check-only` (system requirements, works without root) and
+  `--self-test` (prerequisites and signature verification); CI runs the self-test on every
+  supported distribution.
+- System requirements documented in README and INSTALL.md.
+- Trust installers and docs cover openSUSE/SLES (`/etc/pki/trust/anchors`).
+
+### Updates and host security
+- **Update check**: once a day Iridium asks GitHub for the latest release; super admins see
+  "Update available! vX.Y.Z" in the web UI with release notes and the update command.
+  *System settings › Updates* has a *Check now* button; `iridium update-check`, metric
+  `iridium_update_available` and the new notification event *New Iridium releases and host
+  security problems*. Disable with `[updates] check = false`.
+- **Host security check**: `iridium host-check` reviews SSH (keys, password and root logins,
+  weak keys), firewall, listening services, automatic updates, pending reboots, time sync,
+  SELinux/AppArmor, accounts and sudo, Iridium's file permissions and sandbox, backups, disk
+  and swap encryption and kernel settings — with fixes per distribution. Runs daily as root
+  via `iridium-host-check.timer` (installed by `install.sh`, once by `update.sh`); results under
+  *Host security* in the web UI, on the dashboard, as metrics and notifications.
+- New guide `docs/HARDENING.md`: SSH keys from Linux and Windows, firewall, automatic updates,
+  SELinux/AppArmor, accounts, Iridium settings.
+
+### Certificates
+- **SSH certificate authority**: host and user CAs (Ed25519), signing of Ed25519, ECDSA and RSA
+  keys with principals, validity, `force-command`, `source-address` and permissions;
+  revocation list for `RevokedKeys`; public files `/ssh/<tenant>/{user-ca.pub,host-ca.pub,
+  known_hosts,revoked_keys}`; web UI page and API (`/api/v1/ssh/...`).
+- **Subject fields**: organisation, unit, locality, state and country per certificate, with
+  per-tenant defaults (UI, API `subject`, optional for ACME directories).
+- **Enterprise profiles**: `windows-computer` (RDP), `user` (S/MIME, client auth, UPN),
+  `domain-controller` (KDC, smart-card logon) and `vpn-gateway` (IKE). Profiles can carry
+  additional extended key usages; user principal names (`upn:`) as subject alternative names.
+- New presets: Windows RDP/WinRM/IIS, AD LDAPS, user certificate, SQL Server, PostgreSQL server
+  and client, OpenVPN, strongSwan, FreeRADIUS EAP-TLS, Kubernetes ingress, HAProxy, Keycloak,
+  Kafka, Elasticsearch/OpenSearch.
+- New guide `docs/ENTERPRISE.md`: Group Policy and Intune root distribution, RDP, LDAPS and
+  certificate logon (KB5014754 strong mapping), S/MIME, SQL Server, PostgreSQL, VPN, 802.1X,
+  cert-manager, Ansible.
+
+### Project
+- New README with logo, professional description and system requirements; social preview
+  image in `docs/assets/`.
+
+### Upgrading from v0.2.x
+- `sudo /opt/iridium/update.sh`. No manual steps; the store schema is unchanged. The host
+  check timer is installed once (disable with `systemctl disable --now iridium-host-check.timer`).
+
 ## v0.2.0
 
 ### Installation and releases

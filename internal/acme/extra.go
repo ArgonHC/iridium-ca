@@ -243,3 +243,10 @@ func readJSON(r io.Reader, v any) error { return json.NewDecoder(io.LimitReader(
 
 var _ = readJSON
 var _ = http.StatusOK
+
+func subjectMode(p Provisioner) string {
+	if p.SubjectFromTenant {
+		return "tenant"
+	}
+	return "minimal"
+}

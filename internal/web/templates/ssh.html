@@ -1,0 +1,87 @@
+{{define "content"}}
+{{$st := .Data.Setup}}
+<div class="page-head"><h1>SSH certificates</h1></div>
+<p class="muted">OpenSSH certificates replace <code>known_hosts</code> warnings and scattered <code>authorized_keys</code> files: servers trust one user CA, clients trust one host CA. They are a different format than X.509 and use their own CAs.</p>
+<div class="grid two">
+<section class="card">
+  <h2>SSH CAs</h2>
+  <table class="data compact"><tbody>{{range .Data.CAs}}<tr>
+    <td><strong>{{.Name}}</strong> <span class="badge neutral">{{.Kind}}</span><div class="tiny muted"><span>created</span> {{date .Created}}</div></td>
+    <td class="tiny mono wrap">{{.PublicKey}}</td>
+  </tr>{{else}}<tr><td class="muted small">No SSH CA yet. Create one for hosts and one for users.</td></tr>{{end}}</tbody></table>
+  {{if .Can "cas"}}
+  <form method="post" action="/ssh/cas" class="row">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <select name="kind"><option value="host">Host CA</option><option value="user">User CA</option></select>
+    <input name="name" placeholder="name (optional)">
+    <button class="btn">Create SSH CA</button>
+  </form>
+  {{end}}
+</section>
+{{if and (.Can "issue") .Data.CAs}}
+<section class="card">
+  <h2>Sign a public key</h2>
+  <form method="post" action="/ssh/sign" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field">CA<select name="ca">{{range .Data.CAs}}{{if eq .Status "active"}}<option value="{{.ID}}">{{.Name}} ({{.Kind}})</option>{{end}}{{end}}</select></label>
+    <label class="field">Public key <span class="muted small">(contents of the *.pub file, e.g. /etc/ssh/ssh_host_ed25519_key.pub or ~/.ssh/id_ed25519.pub)</span>
+      <textarea name="public_key" rows="3" class="mono small" placeholder="ssh-ed25519 AAAA… user@host"></textarea>
+      <span class="muted small">Or upload: <input type="file" name="public_key_file" accept=".pub,.txt"></span></label>
+    <label class="field">Principals <span class="muted small">(hosts: DNS names and IPs the clients use; users: login names; comma or line separated)</span><textarea name="principals" rows="2" class="mono small" required></textarea></label>
+    <label class="field">Key ID <span class="muted small">(shown in sshd logs; default: first principal)</span><input name="key_id"></label>
+    <div class="row"><label class="field">Days<input name="days" type="number" min="0" max="825" placeholder="host 365 / user 30"></label>
+      <label class="field">Hours<input name="hours" type="number" min="0" max="23" value="0"></label></div>
+    <details><summary class="small">User certificate options</summary>
+      <fieldset class="field"><legend>Permissions</legend>{{range .Data.Extensions}}<label class="check"><input type="checkbox" name="ext" value="{{.}}" checked> {{.}}</label>{{end}}</fieldset>
+      <label class="field">force-command <span class="muted small">(optional)</span><input name="force_command" class="mono"></label>
+      <label class="field">source-address <span class="muted small">(optional, e.g. 10.0.0.0/8,192.168.1.5)</span><input name="source_address" class="mono"></label>
+    </details>
+    <button class="btn primary">Sign</button>
+  </form>
+</section>
+{{end}}
+</div>
+<section class="card flush">
+  <table class="data">
+    <thead><tr><th>Key ID</th><th>Type</th><th>Principals</th><th>Valid until</th><th>Status</th><th></th></tr></thead>
+    <tbody>{{range .Data.Certs}}{{$stt := .DisplayStatus $.Data.Now}}<tr>
+      <td><strong>{{.KeyID}}</strong><div class="tiny muted mono">{{.Fingerprint}}</div></td>
+      <td class="small">{{.Kind}} · {{.KeyType}}</td>
+      <td class="small">{{join .Principals ", "}}</td>
+      <td class="small nowrap">{{datetime .ValidBefore}}</td>
+      <td><span class="badge {{statusClass $stt}}">{{$stt}}</span></td>
+      <td class="right nowrap"><a class="btn small" href="/ssh/certs/{{.ID}}/cert">Certificate</a>
+        {{if and ($.Can "revoke") (eq $stt "active")}}<form method="post" action="/ssh/certs/{{.ID}}/revoke" class="inline" data-confirm="Revoke {{.KeyID}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Revoke</button></form>{{end}}</td>
+    </tr>{{else}}<tr><td colspan="6" class="muted">No SSH certificates yet.</td></tr>{{end}}</tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>Set up servers and clients</h2>
+  <details open><summary>Server: host certificate and trusted user CA</summary>
+<pre class="small" id="ssh-server"># 1. host certificate: sign /etc/ssh/ssh_host_ed25519_key.pub above, then
+sudo install -m 0644 ssh_host_ed25519_key-cert.pub /etc/ssh/
+# 2. trust user certificates and the revocation list
+sudo curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/user-ca.pub -o /etc/ssh/iridium_user_ca.pub
+sudo curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/revoked_keys -o /etc/ssh/iridium_revoked_keys
+printf '%s\n' 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' \
+  'TrustedUserCAKeys /etc/ssh/iridium_user_ca.pub' \
+  'RevokedKeys /etc/ssh/iridium_revoked_keys' | sudo tee /etc/ssh/sshd_config.d/50-iridium.conf
+sudo sshd -t &amp;&amp; (sudo systemctl reload ssh 2&gt;/dev/null || sudo systemctl reload sshd)</pre>
+  <button type="button" class="btn small" data-copy="#ssh-server">Copy</button>
+  <p class="small muted">Refresh <code>iridium_revoked_keys</code> regularly (e.g. a daily timer). If the file is missing or unreadable, sshd rejects all public-key logins. Principals in user certificates are login names; restrict them per account with <code>AuthorizedPrincipalsFile</code> if needed.</p></details>
+  <details><summary>Clients: trust host certificates</summary>
+<pre class="small" id="ssh-client">curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/known_hosts &gt;&gt; ~/.ssh/known_hosts
+# or system-wide: append to /etc/ssh/ssh_known_hosts</pre>
+  <button type="button" class="btn small" data-copy="#ssh-client">Copy</button>
+  <p class="small muted">The line is <code>@cert-authority {{$st.Domains}} &lt;host CA key&gt;</code>: every host certificate for these names is accepted without a fingerprint prompt.</p></details>
+  <details><summary>Users: certificate for a personal key</summary>
+<pre class="small">ssh-keygen -t ed25519            # creates ~/.ssh/id_ed25519 and id_ed25519.pub
+# sign id_ed25519.pub above (principal = login name), save the result as ~/.ssh/id_ed25519-cert.pub
+ssh-keygen -L -f ~/.ssh/id_ed25519-cert.pub   # shows principals and validity</pre></details>
+  <details><summary>Automation: renew a host certificate with the API</summary>
+<pre class="small">TOKEN=irt_…   # API token (Account › API tokens)
+curl -fsS -H "Authorization: Bearer $TOKEN" -X POST {{.Data.Base}}/api/v1/ssh/sign \
+  -d "{\"ca\":\"host\",\"public_key\":\"$(cat /etc/ssh/ssh_host_ed25519_key.pub)\",\"principals\":[\"$(hostname -f)\",\"$(hostname -s)\"]}" \
+  | jq -r .certificate | sudo tee /etc/ssh/ssh_host_ed25519_key-cert.pub &gt;/dev/null</pre></details>
+</section>
+{{end}}

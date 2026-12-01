@@ -780,7 +780,7 @@ func (s *Server) finalize(c *reqCtx) (int, any, *Problem) {
 	s.Core.DB.Update(func(tx *store.Tx) error { return tx.Put(tOrder, o.ID, o) })
 	s.mu.Unlock()
 	res, err := s.Core.Issue(c.actor(), core.IssueInput{TenantID: c.prov.TenantID, CAID: c.prov.CAID, ProfileID: c.prov.ProfileID,
-		CSR: pki.PEMCSR(der), Names: names, Days: c.prov.ValidityDays, Source: "acme", ACMEAccountID: c.account.ID, RenewedFrom: o.Replaces})
+		CSR: pki.PEMCSR(der), Names: names, Days: c.prov.ValidityDays, Source: "acme", ACMEAccountID: c.account.ID, RenewedFrom: o.Replaces, SubjectMode: subjectMode(c.prov)})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {

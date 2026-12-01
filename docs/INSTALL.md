@@ -1,9 +1,15 @@
 # Installing Iridium
 
-This guide takes you from a fresh Debian 13 machine to a working private CA:
-installation, the setup wizard, first login, trusting the root on your
-clients, your first certificates, ACME for Proxmox and web servers,
-notifications, backups, updates and troubleshooting.
+This guide takes you from a fresh Linux server — Debian, Ubuntu, Red Hat
+Enterprise Linux, Rocky Linux, AlmaLinux, CentOS Stream, openSUSE Leap or
+SLES — to a working private CA: installation, the setup wizard, first login,
+trusting the root on your clients, your first certificates, ACME, SSH
+certificates, notifications, host hardening, backups, updates and
+troubleshooting.
+
+For Windows, Active Directory, user certificates, databases, VPN, Wi-Fi and
+Kubernetes see [ENTERPRISE.md](ENTERPRISE.md); for hardening the host see
+[HARDENING.md](HARDENING.md).
 
 Plan about 30 minutes for the first installation.
 
@@ -20,33 +26,57 @@ Plan about 30 minutes for the first installation.
 7. [Firewall](#7-firewall)
 8. [Issue your first certificate](#8-issue-your-first-certificate)
 9. [ACME: automatic certificates](#9-acme-automatic-certificates)
-10. [Notifications and monitoring](#10-notifications-and-monitoring)
-11. [Tenants and users](#11-tenants-and-users)
-12. [Backup and restore](#12-backup-and-restore)
-13. [Updating](#13-updating)
-14. [Optional configuration](#14-optional-configuration)
-15. [Offline root CA](#15-offline-root-ca)
-16. [Troubleshooting](#16-troubleshooting)
-17. [Reference: files, ports, commands](#17-reference)
-18. [Uninstalling](#18-uninstalling)
+10. [SSH certificates](#10-ssh-certificates)
+11. [Notifications and monitoring](#11-notifications-and-monitoring)
+12. [Tenants and users](#12-tenants-and-users)
+13. [Host security](#13-host-security)
+14. [Backup and restore](#14-backup-and-restore)
+15. [Updating](#15-updating)
+16. [Optional configuration](#16-optional-configuration)
+17. [Offline root CA](#17-offline-root-ca)
+18. [Troubleshooting](#18-troubleshooting)
+19. [Reference: files, ports, commands](#19-reference)
+20. [Uninstalling](#20-uninstalling)
 
 ---
 
 ## 1. Before you start
 
-### Requirements
+### System requirements
 
-| | Minimum | Notes |
-|---|---|---|
-| OS | Debian 13 "trixie" | VM, bare metal or LXC container (see [LXC notes](#lxc-containers-proxmox)) |
-| CPU | amd64 or arm64 | Raspberry Pi 4/5 with 64-bit Debian works |
-| RAM | 256 MB free | Iridium itself uses about 30–60 MB |
-| Disk | 1 GB | plus space for backups (a few MB each) |
-| systemd | 250+ | Debian 13 ships 257; `systemd-creds` is used for secrets |
-| Clock | synchronised | certificates and TOTP depend on correct time |
+| | Minimum | Recommended | Notes |
+|---|---|---|---|
+| CPU | 1 core, amd64 or arm64 | 2 cores | RSA 4096 key generation is the only CPU-heavy task |
+| RAM | 512 MB | 1 GB | Iridium itself uses about 30–80 MB |
+| Disk | 2 GB free | 10 GB | data is small; backups are kept 14 days by default |
+| systemd | 247 | 250 or newer | 250+ encrypts secrets with `systemd-creds` and enables auto-unseal |
+| OpenSSL | 3.0 | | only for verifying release signatures during install and update |
+| Clock | synchronised (NTP) | | certificates and TOTP depend on correct time |
+| Network | a DNS name for the CA | static IP | see *Decisions to make first* below |
+| Browser | current Firefox, Chrome, Edge or Safari | | for the web UI |
 
-No database server, Docker, web server or runtime is needed — Iridium is a
-single static binary.
+Runs on physical servers, virtual machines and LXC containers (see
+[LXC notes](#lxc-containers-proxmox)). No database server, Docker, web
+server or language runtime is needed — Iridium is a single static binary.
+
+### Supported operating systems
+
+| Distribution | Versions | Package manager | Notes |
+|---|---|---|---|
+| Debian | 12, 13 | apt | reference platform |
+| Ubuntu Server LTS | 22.04, 24.04 | apt | 22.04 has systemd 249: app key as root-only file, no auto-unseal |
+| Red Hat Enterprise Linux | 9, 10 | dnf | SELinux enforcing is supported (the installer labels the binary) |
+| Rocky Linux, AlmaLinux | 9, 10 | dnf | as RHEL |
+| CentOS Stream | 9, 10 | dnf | as RHEL |
+| openSUSE Leap, SLES | 15 SP6 and newer | zypper | the installer adds `openssl-3` for signature checks |
+
+Other systemd-based distributions usually work with `install.sh --force`
+but are not tested. Check a machine before installing:
+
+```bash
+curl -fLO https://raw.githubusercontent.com/ArgonHC/iridium-ca/main/scripts/install.sh
+bash install.sh --check-only
+```
 
 ### Decisions to make first
 
@@ -75,8 +105,8 @@ Good choices: `pki.home.arpa` (RFC 8375), `pki.example.internal`
 
 | Topology | What it is | When to choose it |
 |---|---|---|
-| `two-tier` (default) | Root CA + issuing CA, both on this server. The root key is protected by an additional *root passphrase* and is used only to sign intermediates and root CRLs. | Recommended for homelabs and small businesses. |
-| `offline-root` | The root key lives on an air-gapped machine or encrypted USB stick (`iridium offline`). Iridium only holds the issuing CA. | Highest protection of the root; you need to re-sign the root CRL every few months. See [section 15](#15-offline-root-ca). |
+| `two-tier` (default) | Root CA + issuing CA, both on this server. The root key is protected by an additional *root passphrase* and is used only to sign intermediates and root CRLs. | Recommended for most installations. |
+| `offline-root` | The root key lives on an air-gapped machine or encrypted USB stick (`iridium offline`). Iridium only holds the issuing CA. | Highest protection of the root; you need to re-sign the root CRL every few months. See [section 17](#17-offline-root-ca). |
 | `single-tier` | One CA signs certificates directly. | Throw-away labs only. |
 
 **3. Your secrets.** The setup wizard asks for three secrets and shows you a
@@ -113,17 +143,27 @@ another web server already uses port 80 on this machine, see
 Log in as root (or use `sudo`) and bring the system up to date:
 
 ```bash
-apt update && apt full-upgrade -y
-apt install -y curl ca-certificates
+# Debian, Ubuntu
+apt update && apt full-upgrade -y && apt install -y curl ca-certificates
+# RHEL, Rocky, AlmaLinux, CentOS Stream
+dnf upgrade -y && dnf install -y curl tar
+# openSUSE Leap, SLES
+zypper refresh && zypper update -y && zypper install -y curl tar openssl-3
 ```
 
-Make sure the clock is synchronised (Debian 13 uses `systemd-timesyncd`):
+Make sure the clock is synchronised:
 
 ```bash
 timedatectl            # "System clock synchronized: yes"
 ```
 
-If it says `no`: `apt install -y systemd-timesyncd && timedatectl set-ntp true`.
+If it says `no`: on Debian/Ubuntu `apt install -y systemd-timesyncd && timedatectl set-ntp true`,
+on RHEL/SUSE `systemctl enable --now chronyd`.
+
+If you log in with a password over SSH, now is a good time to switch to SSH
+keys — [HARDENING.md](HARDENING.md) walks through it for Linux and Windows
+clients. Iridium's daily host check (section 13) reminds you of it and of
+other hardening steps.
 
 Check that the CA name resolves to this server:
 
@@ -145,18 +185,24 @@ configuration, keys or data. It
 - generates the app key as an encrypted systemd credential
   (`/etc/iridium/credentials/iridium-app-key.cred`),
 - installs the hardened systemd unit,
+- on SELinux systems labels the binary `bin_t` (persistently with `semanage`),
+- installs the daily host security check (`iridium-host-check.timer`),
+- offers to open the ports in an active firewalld or ufw,
 - runs the setup wizard (on a terminal) and starts the service.
+
+It detects the distribution and uses apt, dnf or zypper to install what it
+needs for downloads (curl, tar, OpenSSL 3).
 
 Choose **one** of the following options.
 
 ### Option A — release archive (recommended)
 
-Replace `v0.2.0` with the latest release from the
+Replace `v0.3.0` with the latest release from the
 [releases page](https://github.com/ArgonHC/iridium-ca/releases) and `amd64`
 with `arm64` on ARM machines.
 
 ```bash
-VERSION=v0.2.0 ARCH=amd64
+VERSION=v0.3.0 ARCH=amd64
 BASE=https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION
 cd /tmp
 curl -fLO $BASE/iridium-$VERSION-linux-$ARCH.tar.gz
@@ -180,7 +226,7 @@ sudo ./install.sh --pki-host pki.example.internal
 curl -fLO https://raw.githubusercontent.com/ArgonHC/iridium-ca/main/scripts/install.sh
 less install.sh                                    # read before you run it
 sudo bash install.sh --pki-host pki.example.internal            # latest release
-sudo bash install.sh --pki-host pki.example.internal --version v0.2.0
+sudo bash install.sh --pki-host pki.example.internal --version v0.3.0
 ```
 
 The script checks the Ed25519 signature of `SHA256SUMS` (the public key is
@@ -191,8 +237,13 @@ not finished (or failed): see the repository's *Actions* tab.
 
 ### Option C — build from source
 
+Go 1.24 or newer is needed: Debian 13 ships it (`apt install golang-go`);
+on other distributions use the official archive from
+[go.dev/dl](https://go.dev/dl/) or build on a Debian 13 machine and copy the
+static binary (it runs on every supported distribution).
+
 ```bash
-sudo apt install -y golang-go make git          # Debian 13 ships Go 1.24
+sudo apt install -y golang-go make git          # Debian 13
 git clone https://github.com/ArgonHC/iridium-ca.git
 cd iridium-ca
 make check                                      # vet + tests (optional; tests need openssl)
@@ -209,7 +260,11 @@ sudo ./scripts/install.sh --pki-host pki.example.internal
 | `--binary PATH` | Install a binary you built or copied yourself |
 | `--non-interactive` | Do not run the setup wizard; run `sudo iridium setup` later |
 | `--no-start` | Do not enable/start the service |
-| `--force` | Continue on a distribution other than Debian 13 (unsupported), or replace an installed version (normally `update.sh` does that) |
+| `--open-firewall` | Open Iridium's ports in an active firewalld or ufw without asking |
+| `--no-host-check` | Do not install the daily host security check |
+| `--check-only` | Only check the system requirements (works without root) |
+| `--self-test` | Install the download prerequisites and test signature verification |
+| `--force` | Continue on an untested distribution, or replace an installed version (normally `update.sh` does that) |
 | `--allow-unsigned` | Accept a release without `SHA256SUMS.sig` (only releases before v0.2.0) |
 
 In an LXC container without *nesting* the installer detects that systemd
@@ -232,7 +287,7 @@ sudo iridium setup
 The wizard asks for:
 
 1. **Topology** — `two-tier` (Enter), `offline-root` or `single-tier`.
-2. **Organisation name** — appears in the CA subjects, e.g. `Example Homelab`.
+2. **Organisation name** — appears in the CA subjects, e.g. `Example Corp`.
 3. **Super admin username** (default `admin`) and **password** (12+ characters,
    not the username, not a common password).
 4. **Unseal passphrase** (16+ characters).
@@ -284,7 +339,7 @@ Iridium starts **sealed** after every restart: the encrypted CA keys stay
 locked until an administrator enters the unseal passphrase. While sealed,
 the UI, the CRL repository and already issued certificates keep working; only
 issuance and ACME pause. (You can enable automatic unsealing with a TPM —
-see [section 14](#auto-unseal-with-tpm2).)
+see [section 16](#auto-unseal-with-tpm2).)
 
 1. Trust the root on your admin workstation first ([section 6](#6-trust-the-root-ca-on-your-clients)),
    or accept the browser warning once and compare the fingerprint.
@@ -310,8 +365,8 @@ sudo iridium doctor
 Every client that should accept your certificates needs the root CA in its
 trust store. The CA page in the UI (**CAs › System Root › Trust this
 hierarchy**) shows ready-to-copy snippets with your URLs and fingerprint
-filled in, **ready-made installers** (Debian/Proxmox and Fedora/Bazzite shell
-scripts, a Windows PowerShell script, an Apple configuration profile and a
+filled in, **ready-made installers** (shell scripts for Debian/Ubuntu/Proxmox and
+for Fedora/Bazzite/RHEL family/SUSE, a Windows PowerShell script, an Apple configuration profile and a
 Firefox `policies.json`) that check the fingerprint before installing, and a
 **QR code** for phones: it opens a small page in the repository
 (`http://<pki_host>/trust/<tenant>/<root>`) with the iOS profile and the
@@ -329,6 +384,14 @@ openssl x509 -in /tmp/iridium-root.pem -noout -fingerprint -sha256
 sudo cp /tmp/iridium-root.pem /etc/pki/ca-trust/source/anchors/iridium-root.pem
 sudo update-ca-trust
 trust list | grep -A2 -i "root ca"
+```
+
+**openSUSE Leap, SLES**
+
+```bash
+sudo curl -fsSL http://pki.example.internal/ca/system/system-root.pem -o /etc/pki/trust/anchors/iridium-root.pem
+openssl x509 -in /etc/pki/trust/anchors/iridium-root.pem -noout -fingerprint -sha256
+sudo update-ca-certificates
 ```
 
 **Firefox, including the Flatpak on Bazzite**, keeps its own certificate
@@ -382,8 +445,20 @@ Node.js `NODE_EXTRA_CA_CERTS=/path/iridium-root.pem`, Python `requests`
 
 ## 7. Firewall
 
-Allow the three ports, ideally only from your networks. With nftables
-(`/etc/nftables.conf`, inside your `input` chain):
+Allow the three ports, ideally only from your networks. If firewalld or ufw
+is active, the installer offers to open them (`--open-firewall` does it
+without asking).
+
+**firewalld** (RHEL family, SUSE):
+
+```bash
+firewall-cmd --permanent --add-port=8443/tcp --add-port=9443/tcp --add-port=80/tcp
+firewall-cmd --reload
+# only from your networks instead:
+firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.0.0/16 port port=8443 protocol=tcp accept'
+```
+
+**nftables** (`/etc/nftables.conf`, inside your `input` chain):
 
 ```
 ip saddr { 192.168.0.0/16, 10.0.0.0/8 } tcp dport { 8443, 9443 } accept
@@ -432,6 +507,10 @@ a configuration snippet:
 | Nextcloud, Grafana, Paperless-ngx, Immich, qBittorrent, BookOrbit | PEM | usually behind a reverse proxy; snippet shows where the files go |
 | Plex | PKCS#12 | Plex needs a `.p12` with password; *Settings › Network › Custom certificate* |
 | MariaDB/MySQL server, client | PEM | server and client (mTLS) profiles with `ssl_ca/ssl_cert/ssl_key` snippets |
+| Microsoft SQL Server, PostgreSQL server/client | PKCS#12 / PEM | see [ENTERPRISE.md](ENTERPRISE.md#5-databases) |
+| Windows RDP, AD LDAPS, user certificate | PKCS#12 | Windows import steps, see [ENTERPRISE.md](ENTERPRISE.md) |
+| OpenVPN, strongSwan, FreeRADIUS (EAP-TLS) | PEM | server and client profiles for VPN and Wi-Fi |
+| Kubernetes ingress, HAProxy, Keycloak, Kafka, Elasticsearch | PEM / PKCS#12 | snippets for each |
 
 **Download formats**: PEM zip (`privkey.pem`, `cert.pem`, `fullchain.pem`,
 `chain.pem`, `ca-bundle.pem`), PKCS#12 (AES-256, modern) and PKCS#12 legacy
@@ -462,8 +541,49 @@ fields: certificate = `cert.pem`, private key = `privkey.pem`, intermediate =
 QNAP: after the import, open the **HTTPS port** (QTS 5: 443, older: 8081), not
 `https://…:8080` – that is the HTTP port and gives `ERR_SSL_PROTOCOL_ERROR`.
 
-Appliances cannot renew themselves. Add them under **Endpoints** (section 10)
+Appliances cannot renew themselves. Add them under **Endpoints** (section 11)
 so Iridium tells you when a renewed certificate was not uploaded.
+
+### Organisation, location and country in certificates
+
+By default certificates carry only the common name and the subject
+alternative names — which is all TLS clients look at. Many organisations
+still want the classic subject fields:
+
+| Field | Meaning | Example |
+|---|---|---|
+| O | Organisation | Example Corp |
+| OU | Organisational unit | IT Operations |
+| L | City / locality | Munich |
+| ST | State / province | Bavaria |
+| C | Country (two letters, ISO 3166) | DE |
+
+Set defaults per tenant under **Tenant settings › Default certificate
+subject**. They pre-fill the *Subject and validity* section of the issue
+form, apply to API requests that send no `subject`, and — if you tick *Add
+the tenant's organisation fields* on an ACME directory — to ACME
+certificates. With a CSR, empty fields are taken from the CSR's subject.
+
+### Enterprise profiles
+
+| Profile | Use | Extended key usages |
+|---|---|---|
+| `windows-computer` | Windows machines: RDP, IIS, WinRM, 802.1X machine authentication | server + client auth, Remote Desktop |
+| `user` | people: client authentication, S/MIME e-mail, Windows logon mapping | client auth, e-mail protection; SAN e-mail and UPN |
+| `domain-controller` | Active Directory: LDAPS, Kerberos PKINIT/smart-card logon | server + client auth, KDC, smart-card logon |
+| `vpn-gateway` | IPsec/IKEv2 and OpenVPN gateways | server + client auth, IKE intermediate |
+
+Profiles can carry additional key usages (*Profiles › Additional extended
+key usages*) and allow user principal names (`upn:jane@corp.example` as a
+name). Step-by-step guides — Group Policy distribution of the root, RDP,
+user certificates, LDAPS, SQL Server, PostgreSQL, VPN, Wi-Fi with
+FreeRADIUS, Kubernetes with cert-manager — are in
+[ENTERPRISE.md](ENTERPRISE.md).
+
+**SQLite** has no network protocol and therefore no TLS: there is nothing to
+put a certificate on. Protect SQLite files with file permissions and disk
+encryption; if you need encrypted connections to a database, use a database
+server such as PostgreSQL, MariaDB or SQL Server (presets above).
 
 ---
 
@@ -592,7 +712,88 @@ CA. Proxmox and acme.sh do not use ARI yet; they renew 30 days before expiry.
 
 ---
 
-## 10. Notifications and monitoring
+## 10. SSH certificates
+
+Iridium can also act as an **OpenSSH certificate authority**. Instead of
+copying public keys into `authorized_keys` on every server and confirming
+host fingerprints on every client:
+
+- servers trust one **user CA**: every user certificate signed by it is
+  accepted for the login names (*principals*) it lists, until it expires;
+- clients trust one **host CA**: every host certificate for your domains is
+  accepted without a fingerprint prompt.
+
+SSH certificates are a different format than X.509, so they use their own
+CAs (Ed25519). They are listed per tenant under **SSH certificates**.
+
+### Set up
+
+1. *SSH certificates › Create SSH CA*: one **Host CA** and one **User CA**.
+2. **Host certificate** for each server: paste
+   `/etc/ssh/ssh_host_ed25519_key.pub`, enter the names clients use
+   (`web01.corp.example`, `web01`, its IP), *Sign*. Host principals must
+   belong to the tenant's allowed domains. Default validity 365 days.
+3. On the server:
+
+   ```bash
+   sudo install -m 0644 ssh_host_ed25519_key-cert.pub /etc/ssh/
+   sudo curl -fsSL http://pki.example.internal/ssh/system/user-ca.pub -o /etc/ssh/iridium_user_ca.pub
+   sudo curl -fsSL http://pki.example.internal/ssh/system/revoked_keys -o /etc/ssh/iridium_revoked_keys
+   printf '%s\n' 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' \
+     'TrustedUserCAKeys /etc/ssh/iridium_user_ca.pub' \
+     'RevokedKeys /etc/ssh/iridium_revoked_keys' | sudo tee /etc/ssh/sshd_config.d/50-iridium.conf
+   sudo sshd -t && (sudo systemctl reload ssh || sudo systemctl reload sshd)
+   ```
+
+   On RHEL 9 the drop-in directory is included by default as well; on older
+   systems append the three lines to `/etc/ssh/sshd_config`.
+4. On clients (or once in `/etc/ssh/ssh_known_hosts` for all users):
+
+   ```bash
+   curl -fsSL http://pki.example.internal/ssh/system/known_hosts >> ~/.ssh/known_hosts
+   ```
+
+   The line reads `@cert-authority *.corp.example,corp.example ssh-ed25519 …`.
+5. **User certificate**: the user creates a key (`ssh-keygen -t ed25519`),
+   you sign `id_ed25519.pub` with the User CA and the login name as
+   principal, the user saves the result as `~/.ssh/id_ed25519-cert.pub`.
+   Default validity 30 days (maximum 365); short lifetimes such as 8–24
+   hours work well with the API. Optional: restrict to source networks
+   (`source-address`), force a command, remove permissions such as port
+   forwarding.
+
+**Who may sign what:** everyone with the *operator* role (issue permission)
+in the tenant can sign user certificates for **any** login name, including
+`root`, on every server that trusts the user CA. Give that role only to
+people who may log in everywhere, use separate tenants (and user CAs) for
+separate server groups, and restrict principals per account with
+`AuthorizedPrincipalsFile` where needed. Every signature is in the audit log.
+
+Windows 10/11 has OpenSSH built in: the same files go to
+`C:\Users\<name>\.ssh\`.
+
+### Revocation and automation
+
+*Revoke* adds the key to `http://<pki_host>/ssh/<tenant>/revoked_keys`.
+Servers read that file locally, so refresh it regularly, e.g. with a systemd
+timer or cron job running the `curl` line from step 3. **If the file is
+missing or unreadable, sshd rejects every public-key login** — keep the
+download atomic (`curl … -o file.tmp && mv file.tmp file`).
+
+Host certificates can be renewed with the API (token with the *operator*
+role):
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" -X POST https://pki.example.internal:8443/api/v1/ssh/sign \
+  -d "{\"ca\":\"host\",\"public_key\":\"$(cat /etc/ssh/ssh_host_ed25519_key.pub)\",\"principals\":[\"$(hostname -f)\"]}" \
+  | jq -r .certificate | sudo tee /etc/ssh/ssh_host_ed25519_key-cert.pub
+```
+
+See [API.md](API.md#ssh-certificates) for all endpoints.
+
+---
+
+## 11. Notifications and monitoring
 
 Iridium warns before certificates, CAs and CRLs expire, by e-mail and
 webhooks (ntfy, Gotify, Slack, Discord, generic JSON with HMAC signature).
@@ -655,7 +856,7 @@ inventory:
 
 ---
 
-## 11. Tenants and users
+## 12. Tenants and users
 
 Tenants separate teams, customers or environments. Each tenant has its own
 CAs, profiles, ACME directories, users and notification rules.
@@ -680,7 +881,46 @@ New users must change their initial password at first login.
 
 ---
 
-## 12. Backup and restore
+## 13. Host security
+
+A CA is only as safe as the machine it runs on. Iridium checks the host once
+a day and shows the result to super admins under **Host security** (with a
+badge in the navigation and a note on the dashboard when action is needed).
+
+The check runs as root from `iridium-host-check.timer` — the Iridium service
+itself is sandboxed and cannot see the host. It only reads the system and
+writes one report to `/var/lib/iridium/host-check.json`. It covers:
+
+| Area | Checks |
+|---|---|
+| SSH | key-based logins set up, password logins, root login, weak keys, brute-force protection, SSH certificates |
+| Network | active firewall (nftables, firewalld, ufw, iptables), services listening on the network |
+| Updates | automatic security updates (unattended-upgrades, dnf-automatic, SUSE online update), pending reboot |
+| System | supported distribution, time synchronisation, SELinux/AppArmor, container detection |
+| Accounts | additional UID 0 accounts, accounts without password, login shells, passwordless sudo |
+| Iridium | permissions of configuration, data and binary, auto-unseal, systemd sandbox score, backups |
+| Storage, kernel | free space, disk and swap encryption, kernel hardening settings |
+
+Every finding comes with the commands to fix it for your distribution.
+Run it yourself at any time:
+
+```bash
+sudo iridium host-check            # readable report
+sudo iridium host-check --json     # for scripts
+sudo systemctl start iridium-host-check.service   # refresh the web UI now
+```
+
+Problems that need action can also be sent by e-mail or webhook: create a
+notification rule for the event *New Iridium releases and host security
+problems* in the system tenant.
+
+[HARDENING.md](HARDENING.md) explains the recommendations step by step —
+switching SSH to keys (from Linux and Windows), firewall, automatic updates,
+SELinux/AppArmor and more.
+
+---
+
+## 14. Backup and restore
 
 ### What is backed up
 
@@ -733,7 +973,7 @@ Unseal in the web UI.
 
 ### Restore on a new machine (disaster recovery)
 
-1. Install Debian 13 and give the new machine the **same DNS name**
+1. Install a supported Linux distribution and give the new machine the **same DNS name**
    (`pki_host`) — or repoint the DNS record.
 2. Install without running the wizard:
 
@@ -787,11 +1027,11 @@ trusted automatically.
 
 ---
 
-## 13. Updating
+## 15. Updating
 
 ```bash
 sudo /opt/iridium/update.sh                    # latest release
-sudo /opt/iridium/update.sh --version v0.2.0   # specific release
+sudo /opt/iridium/update.sh --version v0.3.0   # specific release
 sudo /opt/iridium/update.sh --binary ./iridium # self-built binary
 ```
 
@@ -819,6 +1059,31 @@ pre-update backup (and asks first, because changes made since are lost).
 The last three releases are kept in `/opt/iridium/releases/`. Read the
 [CHANGELOG](../CHANGELOG.md) before major updates.
 
+### Update notifications
+
+Iridium asks GitHub once a day whether a newer release exists. Super admins
+then see **Update available! vX.Y.Z** at the top of every page, with a link
+to the release notes; *System settings › Updates* shows the exact command and
+a *Check now* button. `sudo iridium update-check` does the same on the
+command line, the metric `iridium_update_available` exposes it to
+Prometheus, and the notification event *New Iridium releases and host
+security problems* sends it by e-mail or webhook.
+
+Only a GET request to `api.github.com` is made (the installed version is
+sent as User-Agent). Disable it on air-gapped hosts:
+
+```toml
+[updates]
+check = false
+```
+
+Iridium never updates itself: you decide when to run `update.sh`.
+
+**Updating from v0.2.x:** run `sudo /opt/iridium/update.sh`. It installs the
+daily host security check once (disable it with
+`sudo systemctl disable --now iridium-host-check.timer`; later updates will
+not re-enable it).
+
 **Updating from v0.1.0:** run `sudo /opt/iridium/update.sh` as usual. The
 v0.1.0 updater does not check release signatures yet; from v0.2.0 on,
 `update.sh` refuses releases without a valid signature. If v0.1.0 was
@@ -828,7 +1093,7 @@ extracted folder.
 
 ---
 
-## 14. Optional configuration
+## 16. Optional configuration
 
 All settings live in `/etc/iridium/iridium.toml`; restart after changes:
 `sudo systemctl restart iridium`. Unknown keys are rejected at start-up, so
@@ -962,7 +1227,7 @@ dns_resolvers = ["192.168.1.53:53"]
 
 ---
 
-## 15. Offline root CA
+## 17. Offline root CA
 
 With the `offline-root` topology the root key never touches the network. You
 need an air-gapped machine (old laptop, Raspberry Pi, or a Debian live USB)
@@ -1012,7 +1277,7 @@ reminded. Revoke a compromised intermediate with
 
 ---
 
-## 16. Troubleshooting
+## 18. Troubleshooting
 
 **Start with**:
 
@@ -1068,9 +1333,28 @@ below.
 **`install.sh` says another version is installed** — use `update.sh` to
 change versions; it takes a backup and can roll back.
 
+**`status=203/EXEC` on RHEL, Rocky, AlmaLinux or SUSE with SELinux** — the
+binary has the wrong SELinux label (for example after copying it by hand).
+Run `sudo restorecon -Rv /opt/iridium` (or `install.sh` again); without
+`semanage`: `sudo chcon -t bin_t /opt/iridium/current/iridium`. Check with
+`ls -Z /opt/iridium/current/iridium` (expected: `bin_t`) and
+`ausearch -m avc -ts recent`.
+
+**The web UI is not reachable on RHEL/SUSE** — firewalld blocks the ports
+(section 7): `sudo firewall-cmd --list-ports`.
+
+**Ubuntu 22.04: "no encrypted credentials"** — systemd 249 has no
+`systemd-creds`; the app key is stored as a root-only file and auto-unseal is
+not available. Everything else works. Ubuntu 24.04 has neither limitation.
+
+**SSH: "Permission denied (publickey)" with a certificate** — check
+`ssh-keygen -L -f ~/.ssh/id_ed25519-cert.pub` (principal = login name,
+validity) and the server log (`journalctl -u ssh` / `-u sshd`); a missing or
+unreadable `RevokedKeys` file blocks all key logins.
+
 ### LXC containers (Proxmox)
 
-Iridium runs in unprivileged Debian 13 containers. Enable *Options ›
+Iridium runs in unprivileged LXC containers (Debian, Ubuntu, Rocky, AlmaLinux, openSUSE templates). Enable *Options ›
 Features › nesting* (default for new containers) so the systemd sandboxing of
 the unit works; without it the service fails with `status=226/NAMESPACE`
 ("Failed to set up mount namespacing: Permission denied"). On the Proxmox
@@ -1105,7 +1389,7 @@ entries. Export as JSON Lines for your SIEM.
 
 ---
 
-## 17. Reference
+## 19. Reference
 
 ### Files and directories
 
@@ -1121,6 +1405,8 @@ entries. Export as JSON Lines for your SIEM.
 | `/var/lib/iridium/` | database (snapshot + write-ahead log) | iridium, 0700 |
 | `/var/backups/iridium/` | daily and pre-update backups | iridium, 0700 |
 | `/etc/systemd/system/iridium.service` | unit; local changes go into `iridium.service.d/*.conf` | |
+| `/etc/systemd/system/iridium-host-check.{service,timer}` | daily host security check (root, read-only) | |
+| `/var/lib/iridium/host-check.json` | last host check report (shown in the web UI) | iridium, 0600 |
 
 ### Public URLs
 
@@ -1134,6 +1420,10 @@ entries. Export as JSON Lines for your SIEM.
 | `http://<pki_host>/trust/<tenant>/<root>` | install page for phones (target of the QR code) |
 | `https://<pki_host>:8443/api/v1/…` | REST API (bearer token), see API.md |
 | `https://<pki_host>:8443/metrics` | Prometheus metrics (bearer token) |
+| `http://<pki_host>/ssh/<tenant>/user-ca.pub` | SSH user CA public keys (for `TrustedUserCAKeys`) |
+| `http://<pki_host>/ssh/<tenant>/host-ca.pub` | SSH host CA public keys |
+| `http://<pki_host>/ssh/<tenant>/known_hosts` | `@cert-authority` line for clients |
+| `http://<pki_host>/ssh/<tenant>/revoked_keys` | revoked SSH keys (for `RevokedKeys`) |
 
 The system tenant's default CAs have the slugs `system-root` and
 `system-issuing-ca`.
@@ -1143,7 +1433,7 @@ The system tenant's default CAs have the slugs `system-root` and
 ```
 iridium [--config FILE] <command>
 
-serve | setup | migrate | doctor | version
+serve | setup | migrate | doctor | version | host-check | update-check
 backup create|list|verify|restore      recover-app-key      gen-app-key
 user list|reset-password|reset-2fa|unlock|add-super-admin
 audit verify       keyslot list|add-credential|remove
@@ -1155,7 +1445,7 @@ offline init|inspect-csr|sign|revoke|crl|list
 
 ---
 
-## 18. Uninstalling
+## 20. Uninstalling
 
 ```bash
 sudo /opt/iridium/uninstall.sh            # removes service and binaries, keeps data and backups
@@ -1163,4 +1453,6 @@ sudo /opt/iridium/uninstall.sh --purge    # also deletes /var/lib/iridium and /e
 ```
 
 Backups in `/var/backups/iridium` are never deleted by the script. Remember
-to remove the root certificate from your clients if you retire the CA.
+to remove the root certificate from your clients (and SSH CA lines from
+`sshd_config` and `known_hosts`) if you retire the CA. Firewall rules opened
+for Iridium are left in place.

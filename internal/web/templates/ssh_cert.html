@@ -1,0 +1,17 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<div class="page-head"><h1><span>SSH certificate</span> “{{$c.KeyID}}” <span class="badge neutral">{{$c.Kind}}</span></h1><a class="btn" href="/ssh">Back</a></div>
+<section class="card highlight">
+  <dl class="kv">
+    <dt>Principals</dt><dd>{{join $c.Principals ", "}}</dd>
+    <dt>Valid</dt><dd>{{datetime $c.ValidAfter}} – {{datetime $c.ValidBefore}}</dd>
+    <dt>Key</dt><dd class="mono small">{{$c.KeyType}} {{$c.Fingerprint}}</dd>
+    {{with $c.Options}}<dt>Critical options</dt><dd class="mono small">{{join . ", "}}</dd>{{end}}
+    {{if eq $c.Kind "user"}}<dt>Extensions</dt><dd class="mono small">{{join $c.Extensions ", "}}</dd>{{end}}
+  </dl>
+  <div class="copybox"><code class="token" id="sshcert">{{$c.Certificate}}</code> <button type="button" class="btn small" data-copy="#sshcert">Copy</button></div>
+  <p><a class="btn" href="/ssh/certs/{{$c.ID}}/cert">Download</a></p>
+  {{if eq $c.Kind "host"}}<p class="small muted">Save it next to the host key, e.g. <code>/etc/ssh/ssh_host_ed25519_key-cert.pub</code>, and add <code>HostCertificate</code> to sshd_config (see the SSH page).</p>
+  {{else}}<p class="small muted">Save it next to the private key, e.g. <code>~/.ssh/id_ed25519-cert.pub</code>; ssh uses it automatically.</p>{{end}}
+</section>
+{{end}}

@@ -18,7 +18,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq openssl shellcheck
+          sudo apt-get install -y -qq openssl shellcheck openssh-client
           go version
           openssl version
       - name: gofmt
@@ -35,3 +35,31 @@ jobs:
         run: shellcheck -S error scripts/*.sh
       - name: Build
         run: make build && ./iridium version
+
+  installer:
+    # Platform detection, package installation and release signature checks
+    # of install.sh on every supported distribution (containers without systemd,
+    # so the service itself is not started here).
+    name: installer (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - debian:13
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - rockylinux/rockylinux:9
+          - almalinux:9
+          - almalinux:10
+          - quay.io/centos/centos:stream9
+          - registry.access.redhat.com/ubi9/ubi
+          - opensuse/leap:15.6
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test (detect, install prerequisites, verify signatures)
+        run: bash scripts/install.sh --self-test
+      - name: Requirement check (informational)
+        run: bash scripts/install.sh --check-only || true

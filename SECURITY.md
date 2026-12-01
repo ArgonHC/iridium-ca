@@ -72,5 +72,19 @@ Iridium protects CA private keys and the right to use them.
    roots for unrelated organisations.
 5. Copy backups off-host and keep the recovery key separate from them.
 6. Forward the journal (`journalctl -u iridium`) to a remote log host.
+7. Act on the daily host security check (*Host security* in the UI, `sudo
+   iridium host-check`); [docs/HARDENING.md](docs/HARDENING.md) explains each
+   recommendation.
+
+### Outbound connections and privileged helpers
+
+- The **update check** sends one HTTPS GET per day to `api.github.com`
+  (User-Agent `Iridium/<version>`, nothing else). It never downloads or
+  installs anything; disable it with `[updates] check = false`.
+- The **host check** (`iridium-host-check.service`) runs as root because it
+  reads sshd, firewall and account settings. It is a oneshot unit with a
+  read-only file system sandbox (`ProtectSystem=strict`, only the data
+  directory writable), executes only local inspection tools (`sshd -T`,
+  `ss`, `nft`, `systemctl`, …) and writes a single JSON report.
 
 See [docs/architecture.md](docs/architecture.md) for the full key hierarchy.

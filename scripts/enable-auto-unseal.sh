@@ -17,6 +17,11 @@ DROPIN=$DROPIN_DIR/auto-unseal.conf
 IR=(/opt/iridium/current/iridium --config /etc/iridium/iridium.toml)
 
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
+if ! command -v systemd-creds >/dev/null; then
+  echo "systemd-creds is not available (systemd 250 or newer needed, e.g. Ubuntu 22.04 has 249)." >&2
+  echo "Auto-unseal is not supported on this system; unseal in the web UI after each restart." >&2
+  exit 1
+fi
 MODE=tpm2
 case "${1:-}" in
   --allow-host-key) MODE=host ;;

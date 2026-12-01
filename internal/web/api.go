@@ -56,6 +56,10 @@ func (s *Server) apiHandler() http.Handler {
 	h("POST /api/v1/acme/directories", s.apiACMECreate)
 	h("POST /api/v1/acme/directories/{id}/eab", s.apiACMEEAB)
 	h("GET /api/v1/endpoints", s.apiEndpoints)
+	h("GET /api/v1/ssh/cas", s.apiSSHCAs)
+	h("GET /api/v1/ssh/certs", s.apiSSHCerts)
+	h("POST /api/v1/ssh/sign", s.apiSSHSign)
+	h("POST /api/v1/ssh/certs/{id}/revoke", s.apiSSHRevoke)
 	mux.Handle("GET /api/v1/certs/{id}/fullchain.pem", s.apiWrapRaw(s.apiCertPEM))
 	mux.Handle("GET /api/v1/cas/{id}/chain.pem", s.apiWrapRaw(s.apiCAChain))
 	mux.Handle("GET /metrics", s.apiWrapRaw(s.metrics))
@@ -224,13 +228,14 @@ func (s *Server) apiCertPEM(c *apiCtx) {
 
 func (s *Server) apiCertIssue(c *apiCtx) (int, any) {
 	var req struct {
-		CSR        string   `json:"csr"`
-		Names      []string `json:"names"`
-		CommonName string   `json:"common_name"`
-		Profile    string   `json:"profile"`
-		CA         string   `json:"ca"`
-		Days       int      `json:"days"`
-		KeyType    string   `json:"key_type"` // server-side key generation when no CSR is given
+		CSR        string             `json:"csr"`
+		Names      []string           `json:"names"`
+		CommonName string             `json:"common_name"`
+		Profile    string             `json:"profile"`
+		CA         string             `json:"ca"`
+		Days       int                `json:"days"`
+		KeyType    string             `json:"key_type"` // server-side key generation when no CSR is given
+		Subject    *pki.SubjectFields `json:"subject"`
 	}
 	if err := decodeBody(c, &req); err != nil {
 		return apiErr(400, err.Error())
@@ -244,6 +249,9 @@ func (s *Server) apiCertIssue(c *apiCtx) (int, any) {
 		}
 	}
 	in := core.IssueInput{TenantID: c.tenant.ID, CAID: req.CA, ProfileID: req.Profile, CommonName: req.CommonName, Names: req.Names, Days: req.Days, Source: "api"}
+	if req.Subject != nil {
+		in.Subject = *req.Subject
+	}
 	if strings.TrimSpace(req.CSR) != "" {
 		in.CSR = []byte(req.CSR)
 	} else {
@@ -390,6 +398,7 @@ func (s *Server) apiACMECreate(c *apiCtx) (int, any) {
 		AllowedDomains []string `json:"allowed_domains"`
 		SourceCIDRs    []string `json:"source_cidrs"`
 		ValidityDays   int      `json:"validity_days"`
+		SubjectFields  bool     `json:"subject_from_tenant"`
 	}
 	if err := decodeBody(c, &req); err != nil {
 		return apiErr(400, err.Error())
@@ -407,7 +416,7 @@ func (s *Server) apiACMECreate(c *apiCtx) (int, any) {
 		req.Profile = "builtin:acme-default"
 	}
 	p, err := s.ACME.CreateProvisioner(c.actor, acme.ProvisionerInput{TenantID: c.tenant.ID, Name: req.Name, Slug: req.Slug, CAID: req.CA, ProfileID: req.Profile,
-		RequireEAB: eab, DNS01: req.DNS01, AllowIP: req.AllowIP, AllowedDomains: req.AllowedDomains, SourceCIDRs: req.SourceCIDRs, ValidityDays: req.ValidityDays})
+		RequireEAB: eab, DNS01: req.DNS01, AllowIP: req.AllowIP, AllowedDomains: req.AllowedDomains, SourceCIDRs: req.SourceCIDRs, ValidityDays: req.ValidityDays, SubjectFromTenant: req.SubjectFields})
 	if err != nil {
 		return apiFromErr(err)
 	}
@@ -525,9 +534,83 @@ func (s *Server) metrics(c *apiCtx) {
 			add("iridium_backup_remote_last_success_timestamp_seconds", "Time of the last successful remote backup copy.", "gauge", nil, float64(rs.LastSuccess.Unix()))
 		}
 		add("iridium_audit_entries", "Number of audit log entries.", "counter", nil, float64(s.Core.AuditHeadSeq()))
+		if st := s.updateStatus(); st.Enabled && !st.Checked.IsZero() && st.Err == "" {
+			add("iridium_update_available", "1 if a newer release is published on GitHub.", "gauge", map[string]string{"latest": st.Latest.Tag}, b2f(st.Available))
+		}
+		if rep, ok := s.hostReport(); ok {
+			m := rep.Counts()
+			for _, k := range []string{"pass", "warn", "fail", "info"} {
+				add("iridium_host_check_findings", "Findings of the last host security check by status.", "gauge", map[string]string{"status": k}, float64(m[k]))
+			}
+			add("iridium_host_check_timestamp_seconds", "Time of the last host security check.", "gauge", nil, float64(rep.Generated.Unix()))
+		}
 	}
 	for _, n := range order {
 		m := ms[n]
 		fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s\n", m.name, m.help, m.name, m.typ, strings.Join(m.lines, "\n"))
 	}
+}
+
+// ---------------------------------------------------------------------------
+// SSH certificates
+
+func (s *Server) apiSSHCAs(c *apiCtx) (int, any) {
+	if !s.Core.Can(c.actor, core.PermView, c.tenant.ID) {
+		return apiErr(403, "permission denied")
+	}
+	return 200, map[string]any{"cas": s.Core.SSHCAs(c.tenant.ID)}
+}
+
+func (s *Server) apiSSHCerts(c *apiCtx) (int, any) {
+	list, err := s.Core.SSHCerts(c.actor, c.tenant.ID)
+	if err != nil {
+		return apiFromErr(err)
+	}
+	return 200, map[string]any{"certificates": list}
+}
+
+func (s *Server) apiSSHSign(c *apiCtx) (int, any) {
+	var req struct {
+		CA            string   `json:"ca"` // CA ID, or "host" / "user" for the tenant's first active CA of that kind
+		PublicKey     string   `json:"public_key"`
+		Principals    []string `json:"principals"`
+		KeyID         string   `json:"key_id"`
+		Days          int      `json:"days"`
+		Hours         int      `json:"hours"`
+		ForceCommand  string   `json:"force_command"`
+		SourceAddress string   `json:"source_address"`
+		Extensions    []string `json:"extensions"`
+	}
+	if err := decodeBody(c, &req); err != nil {
+		return apiErr(400, err.Error())
+	}
+	caID := req.CA
+	if caID == "host" || caID == "user" {
+		caID = ""
+		for _, ca := range s.Core.SSHCAs(c.tenant.ID) {
+			if ca.Kind == req.CA && ca.Status == core.StatusActive {
+				caID = ca.ID
+				break
+			}
+		}
+		if caID == "" {
+			return apiErr(404, "this tenant has no active SSH "+req.CA+" CA")
+		}
+	}
+	cert, err := s.Core.SignSSH(c.actor, core.SSHSignInput{TenantID: c.tenant.ID, CAID: caID, PublicKey: req.PublicKey, KeyID: req.KeyID,
+		Principals: req.Principals, Days: req.Days, Hours: req.Hours, ForceCommand: req.ForceCommand, SourceAddress: req.SourceAddress, Extensions: req.Extensions})
+	if err != nil {
+		return apiFromErr(err)
+	}
+	return 201, cert
+}
+
+func (s *Server) apiSSHRevoke(c *apiCtx) (int, any) {
+	if x, err := s.Core.SSHCert(c.actor, c.r.PathValue("id")); err != nil || x.TenantID != c.tenant.ID {
+		return apiErr(404, "not found")
+	}
+	if err := s.Core.RevokeSSH(c.actor, c.r.PathValue("id")); err != nil {
+		return apiFromErr(err)
+	}
+	return 200, map[string]string{"status": "revoked"}
 }

@@ -139,3 +139,25 @@ The version shown by `iridium version` comes from the tag; nothing has to be
 edited in the code. Use `vMAJOR.MINOR.PATCH` (e.g. `v0.2.0`, `v0.2.1` for a
 bug fix) and add a matching `## vX.Y.Z` section to `CHANGELOG.md` before
 committing.
+
+## 6. Repository presentation (About, topics, preview image)
+
+Everything here is done once in the GitHub web interface.
+
+**About** (start page › gear icon next to *About*):
+
+- *Description*:
+  `Self-hosted private certificate authority: X.509 and SSH certificates, ACME, multi-tenancy, offline root and encrypted keys. Single Go binary for Debian, Ubuntu, RHEL, Rocky, AlmaLinux and SUSE.`
+- *Website*: leave empty or link `docs/INSTALL.md`.
+- *Topics*: `certificate-authority`, `pki`, `private-ca`, `x509`, `acme`,
+  `ssh-certificates`, `tls`, `mtls`, `self-hosted`, `golang`, `security`,
+  `devops`.
+- Tick *Releases*; untick *Packages* and *Deployments* if unused.
+
+**Social preview** (*Settings* › *General* › *Social preview* › *Edit* ›
+*Upload an image*): upload `docs/assets/social-preview.png` (1280 × 640).
+It is shown when the repository link is shared in chats and social
+networks.
+
+The logo at the top of the README is `docs/assets/iridium-icon.svg` — the
+same shield as the web UI's favicon.

@@ -19,10 +19,11 @@ type SANs struct {
 	IPs    []net.IP
 	Emails []string
 	URIs   []*url.URL
+	UPNs   []string // Microsoft user principal names (otherName)
 }
 
 // Count returns the number of names.
-func (s SANs) Count() int { return len(s.DNS) + len(s.IPs) + len(s.Emails) + len(s.URIs) }
+func (s SANs) Count() int { return len(s.DNS) + len(s.IPs) + len(s.Emails) + len(s.URIs) + len(s.UPNs) }
 
 // Strings returns all names in a stable, prefixed form for storage and display.
 func (s SANs) Strings() []string {
@@ -35,6 +36,9 @@ func (s SANs) Strings() []string {
 	}
 	for _, e := range s.Emails {
 		out = append(out, "email:"+e)
+	}
+	for _, u := range s.UPNs {
+		out = append(out, "UPN:"+u)
 	}
 	for _, u := range s.URIs {
 		out = append(out, "URI:"+u.String())
@@ -61,7 +65,7 @@ func ParseSANList(items []string) (SANs, error) {
 		kind := ""
 		if k, v, ok := strings.Cut(item, ":"); ok {
 			switch strings.ToLower(k) {
-			case "dns", "ip", "email", "uri":
+			case "dns", "ip", "email", "uri", "upn":
 				kind, item = strings.ToLower(k), strings.TrimSpace(v)
 			}
 		}
@@ -98,6 +102,11 @@ func ParseSANList(items []string) (SANs, error) {
 				return s, fmt.Errorf("invalid e-mail address %q", item)
 			}
 			s.Emails = append(s.Emails, item)
+		case "upn":
+			if !strings.Contains(item, "@") || strings.ContainsAny(item, " \t") || len(item) > 256 {
+				return s, fmt.Errorf("invalid user principal name %q (expected user@domain)", item)
+			}
+			s.UPNs = append(s.UPNs, item)
 		case "uri":
 			u, err := url.Parse(item)
 			if err != nil || u.Scheme == "" {
@@ -207,6 +216,9 @@ func CheckNames(s SANs, p Profile, np NamePolicy) error {
 	if len(s.URIs) > 0 && !p.AllowURI {
 		return errors.New("this profile does not allow URIs")
 	}
+	if len(s.UPNs) > 0 && !p.AllowUPN {
+		return errors.New("this profile does not allow user principal names (UPN)")
+	}
 	for _, d := range s.DNS {
 		if strings.HasPrefix(d, "*.") && !p.AllowWildcard {
 			return errors.New("this profile does not allow wildcard names")
@@ -225,7 +237,7 @@ func CheckNames(s SANs, p Profile, np NamePolicy) error {
 			return fmt.Errorf("%s is outside this tenant's allowed IP ranges", ip)
 		}
 	}
-	for _, e := range s.Emails {
+	for _, e := range append(append([]string{}, s.Emails...), s.UPNs...) {
 		_, dom, _ := strings.Cut(e, "@")
 		if !DomainAllowed(strings.ToLower(dom), np.AllowedDomains) {
 			return fmt.Errorf("%s is outside this tenant's allowed domains", e)

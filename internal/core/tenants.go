@@ -127,6 +127,7 @@ type TenantInput struct {
 	OperatorCanRevoke bool
 	OperatorCanKeygen bool
 	Suspended         bool
+	DefaultSubject    *pki.SubjectFields // nil = keep
 }
 
 func cleanDomains(in []string) ([]string, error) {
@@ -241,6 +242,12 @@ func (c *Core) UpdateTenant(a Actor, id string, in TenantInput) error {
 			}
 		}
 		t.MFAForAll, t.OperatorCanRevoke, t.OperatorCanKeygen = in.MFAForAll, in.OperatorCanRevoke, in.OperatorCanKeygen
+		if in.DefaultSubject != nil {
+			if err := in.DefaultSubject.Validate(); err != nil {
+				return err
+			}
+			t.DefaultSubject = in.DefaultSubject.Clean()
+		}
 		if err := tx.Put(tTenants, id, t); err != nil {
 			return err
 		}

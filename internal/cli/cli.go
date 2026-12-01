@@ -28,6 +28,7 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/buildinfo"
 	"github.com/ArgonHC/iridium-ca/internal/config"
 	"github.com/ArgonHC/iridium-ca/internal/core"
+	"github.com/ArgonHC/iridium-ca/internal/hostcheck"
 	"github.com/ArgonHC/iridium-ca/internal/keystore"
 	"github.com/ArgonHC/iridium-ca/internal/offline"
 	"github.com/ArgonHC/iridium-ca/internal/pki"
@@ -46,6 +47,8 @@ Service
   setup                      initialise a new installation (interactive)
   migrate                    apply store migrations (run by update.sh)
   doctor                     check the installation and print findings
+  host-check [--write]       check the host's hardening (SSH, firewall, updates, ...)
+  update-check               ask GitHub whether a newer release exists
   version                    print version information
 
 Maintenance (stop the service first: systemctl stop iridium)
@@ -1032,6 +1035,13 @@ func cmdDoctor(c *cmdCtx, args []string) error {
 		if ok, detail := sandboxWorks(); !ok {
 			report(false, false, "systemd sandboxing does not work here (%s): enable nesting (Proxmox: pct set <ID> --features nesting=1) or keep /etc/systemd/system/iridium.service.d/lxc.conf", detail)
 		}
+	}
+	if rep, err := hostcheck.Load(cfg.DataDir); err == nil {
+		n := rep.Counts()
+		report(n[hostcheck.Fail] == 0, true, "host check of %s: %d action(s) required, %d recommendation(s) (details: sudo iridium host-check)",
+			rep.Generated.Local().Format("2006-01-02 15:04"), n[hostcheck.Fail], n[hostcheck.Warn])
+	} else {
+		report(false, true, "no host security report yet: sudo iridium host-check --write")
 	}
 	if st := co.Settings(); st.RemoteURL != "" {
 		rs := co.RemoteBackupStatus()

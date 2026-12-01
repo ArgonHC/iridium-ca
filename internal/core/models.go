@@ -72,6 +72,8 @@ type Tenant struct {
 	OperatorCanRevoke bool      `json:"operator_can_revoke"`
 	OperatorCanKeygen bool      `json:"operator_can_keygen"`
 	Created           time.Time `json:"created"`
+	// DefaultSubject pre-fills C, ST, L, O and OU of new certificates.
+	DefaultSubject pki.SubjectFields `json:"default_subject,omitempty"`
 }
 
 // NamePolicy returns the tenant's name policy.

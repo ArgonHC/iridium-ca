@@ -28,8 +28,8 @@ release: clean
 	@for arch in amd64 arm64; do \
 	  d=dist/iridium-$(VERSION)-linux-$$arch; mkdir -p $$d; \
 	  GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $$d/iridium ./cmd/iridium; \
-	  cp deploy/systemd/iridium.service deploy/config/iridium.example.toml scripts/*.sh LICENSE README.md $$d/; \
-	  cp docs/INSTALL.md docs/API.md $$d/; \
+	  cp deploy/systemd/iridium.service deploy/systemd/iridium-host-check.service deploy/systemd/iridium-host-check.timer deploy/config/iridium.example.toml scripts/*.sh LICENSE README.md $$d/; \
+	  cp docs/INSTALL.md docs/API.md docs/HARDENING.md docs/ENTERPRISE.md $$d/; \
 	  tar -C dist -czf dist/iridium-$(VERSION)-linux-$$arch.tar.gz iridium-$(VERSION)-linux-$$arch; \
 	  rm -rf $$d; \
 	done

@@ -22,7 +22,8 @@ const ClockSkew = 5 * time.Minute
 type LeafRequest struct {
 	PublicKey    crypto.PublicKey
 	CommonName   string
-	Organization string
+	Organization string // deprecated: use Subject.Organization
+	Subject      SubjectFields
 	SANs         SANs
 	Profile      Profile
 	Days         int
@@ -80,10 +81,14 @@ func IssueLeaf(r LeafRequest, now time.Time) (*x509.Certificate, error) {
 	if !notAfter.After(notBefore) {
 		return nil, errors.New("issuing CA expires too soon")
 	}
-	subj := pkix.Name{CommonName: cn}
-	if r.Organization != "" {
-		subj.Organization = []string{r.Organization}
+	fields := r.Subject.Clean()
+	if fields.Organization == "" {
+		fields.Organization = strings.TrimSpace(r.Organization)
 	}
+	if err := fields.Validate(); err != nil {
+		return nil, err
+	}
+	subj := fields.Name(cn)
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
 		Subject:               subj,
@@ -98,6 +103,15 @@ func IssueLeaf(r LeafRequest, now time.Time) (*x509.Certificate, error) {
 		EmailAddresses:        r.SANs.Emails,
 		URIs:                  r.SANs.URIs,
 		SubjectKeyId:          ski,
+	}
+	tmpl.UnknownExtKeyUsage = r.Profile.OtherEKUs()
+	if len(r.SANs.UPNs) > 0 {
+		ext, err := marshalSAN(r.SANs, cn == "" && fields.Empty())
+		if err != nil {
+			return nil, err
+		}
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext)
+		tmpl.DNSNames, tmpl.IPAddresses, tmpl.EmailAddresses, tmpl.URIs = nil, nil, nil, nil
 	}
 	if r.CRLURL != "" {
 		tmpl.CRLDistributionPoints = []string{r.CRLURL}

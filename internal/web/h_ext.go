@@ -70,7 +70,7 @@ func (s *Server) acmeCreate(w http.ResponseWriter, r *http.Request) {
 	in := acme.ProvisionerInput{TenantID: s.tenantID(r), Name: r.PostFormValue("name"), Slug: r.PostFormValue("slug"), CAID: r.PostFormValue("ca"),
 		ProfileID: r.PostFormValue("profile"), RequireEAB: r.PostFormValue("eab") == "on", DNS01: r.PostFormValue("dns01") == "on",
 		AllowIP: r.PostFormValue("ip") == "on", AllowedDomains: lines(r.PostFormValue("domains")), SourceCIDRs: lines(r.PostFormValue("cidrs")),
-		ValidityDays: atoi(r.PostFormValue("days"), 0)}
+		ValidityDays: atoi(r.PostFormValue("days"), 0), SubjectFromTenant: r.PostFormValue("subject") == "on"}
 	if _, err := s.ACME.CreateProvisioner(s.actor(r), in); err != nil {
 		s.flashErr(r, err)
 	} else {

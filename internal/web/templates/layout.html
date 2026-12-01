@@ -29,6 +29,7 @@
     <nav>
       <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Dashboard</a>
       <a href="/certs" class="{{if eq .Nav "certs"}}active{{end}}">Certificates</a>
+      <a href="/ssh" class="{{if eq .Nav "ssh"}}active{{end}}">SSH certificates</a>
       <a href="/endpoints" class="{{if eq .Nav "endpoints"}}active{{end}}">Endpoints</a>
       {{if .Can "issue"}}<a href="/issue" class="{{if eq .Nav "issue"}}active{{end}}">Issue certificate</a>{{end}}
       <a href="/cas" class="{{if eq .Nav "cas"}}active{{end}}">Certificate authorities</a>
@@ -46,6 +47,7 @@
       <div class="nav-sep">Administration</div>
       <a href="/tenants" class="{{if eq .Nav "tenants"}}active{{end}}">Tenants</a>
       <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">System settings</a>
+      <a href="/host" class="{{if eq .Nav "host"}}active{{end}}">Host security{{if .HostIssues}} <span class="badge warn">{{.HostIssues}}</span>{{end}}</a>
       {{end}}
     </nav>
     <div class="sidebar-foot">
@@ -56,10 +58,12 @@
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small ghost">Sign out</button></form>
       </div>
       <span class="muted tiny">{{.Version}}</span>
+      {{if and .Super .Update.Available}}<a class="badge ok tiny" href="/settings#updates">Update: {{.Update.Latest.Tag}}</a>{{end}}
     </div>
   </aside>
   <main class="content">
     {{if .Sealed}}<div class="banner bad">Iridium is <strong>sealed</strong>: issuance, ACME and CRL signing are paused; published CRLs are still served. {{if .Super}}<a href="/unseal">Unseal now</a>{{else}}Ask a super admin to unseal it.{{end}}</div>{{end}}
+    {{if and .Super .Update.Available}}<div class="banner info" role="status"><strong><span>Update available!</span> {{.Update.Latest.Tag}}</strong> <span>— installed:</span> {{.Version}} · <a href="{{.Update.Latest.URL}}" target="_blank" rel="noopener noreferrer">Release notes</a> · <a href="/settings#updates">How to update</a></div>{{end}}
     {{with .Flash}}<div class="flash ok" role="status">{{.}}</div>{{end}}
     {{with .FlashErr}}<div class="flash bad" role="alert">{{.}}</div>{{end}}
     {{template "content" .}}

@@ -49,12 +49,17 @@
   </label>
   <p class="span2 flash warn small">The private key is generated in memory, sent to you once in this download and never stored by Iridium. Generating the key on the target system and uploading a CSR is safer.</p>
   {{end}}
-  <details class="span2"><summary>Advanced</summary>
+  <details class="span2" {{if not .Data.Tenant.DefaultSubject.Empty}}open{{end}}><summary>Subject and validity</summary>
     <div class="form-grid">
-      <label class="field">Common name <span class="muted small">(optional)</span><input name="cn" value="{{.Data.CN}}"></label>
-      <label class="field">Organisation <span class="muted small">(optional)</span><input name="org"></label>
-      <label class="field">Validity in days <span class="muted small">(empty = profile default)</span><input name="days" type="number" min="1" max="825"></label>
+      <label class="field">Common name <span class="muted small">(optional; user certificates: the person's name)</span><input name="cn" value="{{.Data.CN}}"></label>
+      <label class="field">Validity in days <span class="muted small">(empty = profile default)</span><input name="days" type="number" min="1" max="3650"></label>
+      <label class="field">Organisation (O)<input name="org" value="{{.Data.Tenant.DefaultSubject.Organization}}" maxlength="64"></label>
+      <label class="field">Organisational unit (OU)<input name="ou" value="{{.Data.Tenant.DefaultSubject.OrgUnit}}" maxlength="64"></label>
+      <label class="field">City / locality (L)<input name="locality" value="{{.Data.Tenant.DefaultSubject.Locality}}" maxlength="128"></label>
+      <label class="field">State / province (ST)<input name="province" value="{{.Data.Tenant.DefaultSubject.Province}}" maxlength="128"></label>
+      <label class="field">Country (C) <span class="muted small">(two letters, e.g. DE)</span><input name="country" value="{{.Data.Tenant.DefaultSubject.Country}}" maxlength="2" pattern="[A-Za-z]{2}"></label>
     </div>
+    <p class="muted small">Pre-filled from the tenant settings. With a CSR, empty fields are taken from the CSR's subject. Names can also be <code>email:user@example.com</code> or <code>upn:user@corp.example.com</code> (user profile).</p>
   </details>
   <div class="span2"><button class="btn primary">{{if eq .Data.Mode "csr"}}Issue certificate{{else}}Generate and download{{end}}</button></div>
 </form>

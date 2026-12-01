@@ -45,6 +45,9 @@ type Config struct {
 	AltNames []string
 	// AuditSyslog forwards audit entries and checkpoints, e.g. "udp://192.168.1.10:514".
 	AuditSyslog string
+	// UpdateCheck asks GitHub once a day whether a newer release exists.
+	UpdateCheck bool
+	UpdateRepo  string
 }
 
 // Defaults returns a configuration with all defaults applied.
@@ -62,6 +65,8 @@ func Defaults() *Config {
 		BackupHour:         3,
 		SessionIdleMinutes: 30,
 		SessionMaxHours:    12,
+		UpdateCheck:        true,
+		UpdateRepo:         "ArgonHC/iridium-ca",
 	}
 }
 
@@ -127,6 +132,9 @@ func (c *Config) Validate() error {
 	if c.ACMEHTTP01Port <= 0 || c.ACMEHTTP01Port > 65535 {
 		return fmt.Errorf("acme.http01_port out of range")
 	}
+	if c.UpdateRepo != "" && strings.Count(c.UpdateRepo, "/") != 1 {
+		return fmt.Errorf("updates.repo must look like owner/name")
+	}
 	if c.BackupHour < 0 || c.BackupHour > 23 {
 		return fmt.Errorf("backup.hour must be 0-23")
 	}
@@ -139,13 +147,13 @@ func (c *Config) apply(vals map[string]any) error {
 		"server.admin_listen": &c.AdminListen, "server.acme_listen": &c.ACMEListen, "server.repo_listen": &c.RepoListen,
 		"server.admin_base_url": &c.AdminBaseURL, "server.acme_base_url": &c.ACMEBaseURL, "server.repo_base_url": &c.RepoBaseURL,
 		"server.tls_cert_file": &c.TLSCertFile, "server.tls_key_file": &c.TLSKeyFile,
-		"server.app_key_file": &c.AppKeyFile, "log.level": &c.LogLevel, "backup.dir": &c.BackupDir, "audit.syslog": &c.AuditSyslog,
+		"server.app_key_file": &c.AppKeyFile, "log.level": &c.LogLevel, "backup.dir": &c.BackupDir, "audit.syslog": &c.AuditSyslog, "updates.repo": &c.UpdateRepo,
 	}
 	ints := map[string]*int{
 		"acme.http01_port": &c.ACMEHTTP01Port, "backup.keep": &c.BackupKeep, "backup.hour": &c.BackupHour,
 		"session.idle_minutes": &c.SessionIdleMinutes, "session.max_hours": &c.SessionMaxHours,
 	}
-	bools := map[string]*bool{"acme.allow_loopback": &c.ACMEAllowLoopback}
+	bools := map[string]*bool{"acme.allow_loopback": &c.ACMEAllowLoopback, "updates.check": &c.UpdateCheck}
 	lists := map[string]*[]string{"acme.dns_resolvers": &c.ACMEDNSResolvers, "server.alt_names": &c.AltNames}
 	for k, v := range vals {
 		switch {
@@ -305,4 +313,17 @@ func splitArray(s string) []string {
 		parts = append(parts, rest)
 	}
 	return parts
+}
+
+// Ports returns the TCP ports of the configured listeners.
+func (c *Config) Ports() []int {
+	var out []int
+	for _, l := range []string{c.AdminListen, c.ACMEListen, c.RepoListen} {
+		if _, p, err := net.SplitHostPort(l); err == nil {
+			if n, err := strconv.Atoi(p); err == nil {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }

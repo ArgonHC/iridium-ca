@@ -100,7 +100,7 @@ if [ "$actual" = "{{.Data.RootFP}}" ]; then update-ca-certificates; else rm -f "
 (Get-PfxCertificate $env:TEMP\iridium-root.cer).GetCertHashString('SHA256')   # must be {{.Data.RootFPPlain}}
 Import-Certificate -FilePath $env:TEMP\iridium-root.cer -CertStoreLocation Cert:\LocalMachine\Root</pre>
 <button type="button" class="btn small" data-copy="#snip-win">Copy</button><p class="small muted">Domains: distribute with a GPO (Computer Configuration › Windows Settings › Security Settings › Public Key Policies › Trusted Root Certification Authorities).</p></details>
-  <details><summary>Fedora / Bazzite / RHEL</summary>
+  <details><summary>Fedora / Bazzite / RHEL / Rocky / AlmaLinux</summary>
 <pre class="small" id="snip-fedora">curl -fsSL {{.Data.Trust.PEMURL}} -o /tmp/iridium-root.pem
 openssl x509 -in /tmp/iridium-root.pem -noout -fingerprint -sha256   # must be {{.Data.RootFP}}
 sudo cp /tmp/iridium-root.pem /etc/pki/ca-trust/source/anchors/{{.Data.RootFile}}.pem
@@ -108,6 +108,11 @@ sudo update-ca-trust
 trust list | grep -A2 "{{.Data.Root.Name}}"</pre>
 <button type="button" class="btn small" data-copy="#snip-fedora">Copy</button>
 <p class="small muted">Only the root belongs in <code>anchors</code>, never server certificates. Firefox, also as Flatpak (Bazzite), does not read this store: import the root in Firefox or use the policies.json installer.</p></details>
+  <details><summary>openSUSE Leap / SLES</summary>
+<pre class="small" id="snip-suse">sudo curl -fsSL {{.Data.Trust.PEMURL}} -o /etc/pki/trust/anchors/{{.Data.RootFile}}.pem
+openssl x509 -in /etc/pki/trust/anchors/{{.Data.RootFile}}.pem -noout -fingerprint -sha256   # must be {{.Data.RootFP}}
+sudo update-ca-certificates</pre>
+<button type="button" class="btn small" data-copy="#snip-suse">Copy</button></details>
   <details><summary>macOS</summary><pre class="small">curl -fsSL {{.Data.RootURL}} -o /tmp/iridium-root.cer
 shasum -a 256 /tmp/iridium-root.cer
 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/iridium-root.cer</pre></details>
