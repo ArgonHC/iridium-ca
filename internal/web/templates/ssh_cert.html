@@ -1,17 +1,51 @@
 {{define "content"}}
-{{$c := .Data.C}}
+{{$c := .Data.C}}{{$kn := .Data.KeyName}}
 <div class="page-head"><h1><span>SSH certificate</span> “{{$c.KeyID}}” <span class="badge neutral">{{$c.Kind}}</span></h1><a class="btn" href="/ssh">Back</a></div>
-<section class="card highlight">
+<section class="card">
   <dl class="kv">
     <dt>Principals</dt><dd>{{join $c.Principals ", "}}</dd>
     <dt>Valid</dt><dd>{{datetime $c.ValidAfter}} – {{datetime $c.ValidBefore}}</dd>
     <dt>Key</dt><dd class="mono small">{{$c.KeyType}} {{$c.Fingerprint}}</dd>
     {{with $c.Options}}<dt>Critical options</dt><dd class="mono small">{{join . ", "}}</dd>{{end}}
     {{if eq $c.Kind "user"}}<dt>Extensions</dt><dd class="mono small">{{join $c.Extensions ", "}}</dd>{{end}}
+    <dt>Status</dt><dd>{{$c.Status}}</dd>
   </dl>
-  <div class="copybox"><code class="token" id="sshcert">{{$c.Certificate}}</code> <button type="button" class="btn small" data-copy="#sshcert">Copy</button></div>
-  <p><a class="btn" href="/ssh/certs/{{$c.ID}}/cert">Download</a></p>
-  {{if eq $c.Kind "host"}}<p class="small muted">Save it next to the host key, e.g. <code>/etc/ssh/ssh_host_ed25519_key-cert.pub</code>, and add <code>HostCertificate</code> to sshd_config (see the SSH page).</p>
-  {{else}}<p class="small muted">Save it next to the private key, e.g. <code>~/.ssh/id_ed25519-cert.pub</code>; ssh uses it automatically.</p>{{end}}
+  <details><summary class="small">Certificate (one line)</summary>
+    <div class="copybox"><code class="token small" id="sshcert">{{$c.Certificate}}</code> <button type="button" class="btn small" data-copy="#sshcert">Copy</button></div>
+  </details>
+  <p><a class="btn" href="/ssh/certs/{{$c.ID}}/cert">Download file</a></p>
 </section>
+
+{{if eq $c.Kind "user"}}
+<section class="card highlight">
+  <h2>Save it on your computer</h2>
+  <p>Paste one of these commands on the computer that has the private key <code>id_{{$kn}}</code>. The certificate is public; it is safe to copy.</p>
+  <div class="oscols">
+    <div><h3 class="small">Linux, macOS, Bazzite</h3>
+<pre class="small" id="save-linux">printf '%s\n' '{{$c.Certificate}}' &gt; ~/.ssh/id_{{$kn}}-cert.pub
+ssh-keygen -L -f ~/.ssh/id_{{$kn}}-cert.pub</pre>
+      <button type="button" class="btn small" data-copy="#save-linux">Copy</button></div>
+    <div><h3 class="small">Windows (PowerShell)</h3>
+<pre class="small" id="save-win">Set-Content -Encoding ascii $env:USERPROFILE\.ssh\id_{{$kn}}-cert.pub '{{$c.Certificate}}'
+ssh-keygen -L -f $env:USERPROFILE\.ssh\id_{{$kn}}-cert.pub</pre>
+      <button type="button" class="btn small" data-copy="#save-win">Copy</button></div>
+  </div>
+  <p class="small">Your key has another file name? Save the certificate as <code>&lt;key file&gt;-cert.pub</code> next to it. Using an SSH agent? Run <code>ssh-add</code> for the key again.</p>
+  <h3>Log in</h3>
+<pre class="small" id="login">ssh {{index $c.Principals 0}}@server.example.com</pre>
+  <p class="small muted">The server must trust the user CA (step 5 of the guide on the SSH page). Valid until {{datetime $c.ValidBefore}} — sign the same public key again to renew.</p>
+</section>
+{{else}}
+<section class="card highlight">
+  <h2>Install it on the server</h2>
+  <p>Paste this block on the server whose host key you signed (as a user with sudo):</p>
+<pre class="small" id="install-host">sudo tee /etc/ssh/ssh_host_{{$kn}}_key-cert.pub &gt;/dev/null &lt;&lt;'EOF'
+{{$c.Certificate}}
+EOF
+echo 'HostCertificate /etc/ssh/ssh_host_{{$kn}}_key-cert.pub' | sudo tee /etc/ssh/sshd_config.d/51-iridium-host.conf &gt;/dev/null
+sudo sshd -t &amp;&amp; (sudo systemctl reload ssh 2&gt;/dev/null || sudo systemctl reload sshd) &amp;&amp; echo "OK: the server presents its host certificate"</pre>
+  <button type="button" class="btn small" data-copy="#install-host">Copy</button>
+  <p class="small muted">Then let your computer trust the host CA (step 8 on the SSH page). Valid until {{datetime $c.ValidBefore}}; sign the host key again before that date.</p>
+</section>
+{{end}}
 {{end}}

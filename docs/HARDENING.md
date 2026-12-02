@@ -147,7 +147,7 @@ use `PermitRootLogin prohibit-password` — keys only — instead of `no`.
 With many servers and admins, Iridium's SSH CA replaces `authorized_keys`
 files: servers trust one user CA, you get a short-lived certificate for your
 key, and clients stop asking about host fingerprints. See
-[INSTALL.md, section 10](INSTALL.md#10-ssh-certificates).
+[SSH.md](SSH.md).
 
 ### 2.6 If passwords must stay
 

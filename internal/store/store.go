@@ -263,6 +263,10 @@ func (db *DB) Update(fn func(tx *Tx) error) error {
 	if err != nil {
 		return err
 	}
+	// The reader rejects larger records, and the length header is 32 bits.
+	if len(payload) == 0 || len(payload) > maxRecord {
+		return fmt.Errorf("store: transaction of %d bytes exceeds the limit of %d bytes", len(payload), maxRecord)
+	}
 	buf := make([]byte, 8+len(payload))
 	binary.BigEndian.PutUint32(buf[0:4], uint32(len(payload)))
 	binary.BigEndian.PutUint32(buf[4:8], crc32.Checksum(payload, crcTable))

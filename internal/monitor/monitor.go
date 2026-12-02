@@ -164,13 +164,17 @@ func (s *Service) Get(id string) (Endpoint, bool) {
 // fetch performs a TLS handshake and returns the presented chain.
 func (s *Service) fetch(host string, port int, sni string) ([]*x509.Certificate, error) {
 	d := &net.Dialer{Timeout: s.Timeout}
-	cfg := &tls.Config{InsecureSkipVerify: true, ServerName: sni, MinVersion: tls.VersionTLS10} // we only read the certificate
+	// The monitor reads whatever certificate an endpoint presents - including
+	// expired, self-signed and foreign ones - and evaluates it itself (Check).
+	// The connection is closed right after the handshake and carries no data,
+	// so the chain is deliberately not verified by crypto/tls here.
+	cfg := &tls.Config{InsecureSkipVerify: true, ServerName: sni, MinVersion: tls.VersionTLS12} //nolint:gosec // inspection only
 	if net.ParseIP(sni) != nil {
 		cfg.ServerName = ""
 	}
 	conn, err := tls.DialWithDialer(d, "tcp", net.JoinHostPort(host, strconv.Itoa(port)), cfg)
 	if err != nil {
-		return nil, err
+		return nil, explainTLSError(err)
 	}
 	defer conn.Close()
 	certs := conn.ConnectionState().PeerCertificates
@@ -386,4 +390,12 @@ func (s *Service) ProblemLines(tenantID string) ([]string, []string) {
 		keys = append(keys, "ep:"+e.ID+"|"+e.Status+"|"+e.LastChange.Format("20060102T1504"))
 	}
 	return lines, keys
+}
+
+// explainTLSError turns handshake errors into actionable messages.
+func explainTLSError(err error) error {
+	if strings.Contains(err.Error(), "protocol version") {
+		return errors.New("the endpoint offers only TLS 1.0 or 1.1. These versions are insecure and Iridium does not use them: enable TLS 1.2 or newer on the device (firmware update or TLS settings)")
+	}
+	return err
 }

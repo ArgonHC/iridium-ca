@@ -4,6 +4,45 @@ All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/); before 1.0, minor versions may
 contain breaking changes, which `update.sh` migrates automatically.
 
+## v0.3.1
+
+### SSH certificates for beginners
+- The **SSH certificates** page now contains an expandable **step-by-step guide** (steps 1–9 plus
+  troubleshooting) with status indicators, Linux/macOS and Windows variants and buttons that create
+  the CAs directly.
+- The CA public keys are written **into the commands** instead of being downloaded over HTTP, so nobody
+  on the network can substitute them.
+- Separate, pre-configured forms for user certificates ("principals = login names") and host
+  certificates ("principals = server names").
+- After signing, the result page shows ready-to-copy commands that save a user certificate on Linux,
+  macOS or Windows, or install a host certificate on the server. Existing certificates have a
+  details page with the same commands.
+- Hourly refresh of the SSH revocation list as a copy-paste block (script plus systemd timer); keeps
+  the previous list if a download fails or looks wrong.
+- New guide `docs/SSH.md` with expandable steps, troubleshooting, automation and special cases
+  (Proxmox VE nodes, Windows OpenSSH servers). German translations for all new texts.
+- Key IDs of SSH certificates are limited to 128 printable characters.
+
+### Security fixes from code scanning (CodeQL)
+- Redirects: a crafted `Referer` such as `https://pki//evil.example/` could redirect to another host
+  after a form submission. Local paths are now checked for `//` and `/\` (two places).
+- Endpoint monitor: TLS 1.2 minimum. Devices that only offer TLS 1.0/1.1 are reported with a clear
+  message instead of being contacted with outdated protocols.
+- Write-ahead log: transactions larger than the reader accepts (256 MiB) are refused instead of
+  writing a truncated length header.
+- PKCS#12 export and configuration parsing: explicit bounds for allocation sizes and integer values.
+- ACME HTTP-01 validator: tokens and host names are validated before a request is built; the existing
+  SSRF safeguards are documented. Remaining intentional findings are explained in `SECURITY.md`.
+
+### Documentation
+- Wiki content for the GitHub wiki (start page, concepts, quick start, platforms, ACME clients, trust,
+  SSH, Windows, appliances, host security, backup, troubleshooting, FAQ, glossary).
+- `INSTALL.md` section 10 now summarises the SSH steps and links to `docs/SSH.md`.
+
+### Upgrading
+- `sudo /opt/iridium/update.sh`. No manual steps. Installations updated from v0.2.x with the old
+  updater get the daily host security check installed now.
+
 ## v0.3.0
 
 ### Platforms and installation

@@ -7,6 +7,7 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -167,6 +168,9 @@ func (c *Config) apply(vals map[string]any) error {
 			n, ok := v.(int64)
 			if !ok {
 				return fmt.Errorf("%s: expected integer", k)
+			}
+			if n < math.MinInt32 || n > math.MaxInt32 {
+				return fmt.Errorf("%s: %d is out of range", k, n)
 			}
 			*ints[k] = int(n)
 		case bools[k] != nil:

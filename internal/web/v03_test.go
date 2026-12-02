@@ -146,6 +146,12 @@ func TestV03(t *testing.T) {
 	if !strings.Contains(body, "ssh-ed25519-cert-v01@openssh.com") {
 		t.Fatalf("host certificate not shown: %s", firstMatch(body, `class="flash bad"[^<]*<`))
 	}
+	if !strings.Contains(body, "/etc/ssh/ssh_host_ed25519_key-cert.pub") || !strings.Contains(body, "HostCertificate") {
+		t.Fatal("host certificate page misses the install commands")
+	}
+	if _, page := cl.get("/ssh"); !strings.Contains(page, "TrustedUserCAKeys") || !strings.Contains(page, "@cert-authority *.corp.example,corp.example ssh-ed25519 ") {
+		t.Fatal("guide misses the server block or the known_hosts line with inline CA keys")
+	}
 	_, body = cl.post("/ssh/sign", url.Values{"ca": {hostCA.ID}, "public_key": {k.Line()}, "principals": {"evil.example.org"}})
 	if !strings.Contains(body, "flash bad") {
 		t.Fatal("host principal outside the tenant domains accepted")
@@ -164,6 +170,15 @@ func TestV03(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 201 || sc.Kind != "user" || sc.ValidBefore.Sub(sc.ValidAfter) > 9*time.Hour {
 		t.Fatalf("API sign: %d %+v", res.StatusCode, sc)
+	}
+	if _, page := cl.get("/ssh/certs/" + sc.ID); !strings.Contains(page, "~/.ssh/id_ed25519-cert.pub") || !strings.Contains(page, "Set-Content") {
+		t.Fatal("user certificate page misses the save commands")
+	}
+	req, _ = http.NewRequest("POST", ts.URL+"/api/v1/ssh/sign", strings.NewReader(`{"ca":"user","public_key":"`+k.Line()+`","principals":["alice"],"key_id":"evil
+ssh-ed25519 AAAA"}`))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	if res, err := ts.Client().Do(req); err != nil || res.StatusCode == 201 {
+		t.Fatal("key ID with a line break accepted")
 	}
 	req, _ = http.NewRequest("POST", ts.URL+"/api/v1/ssh/certs/"+sc.ID+"/revoke", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
@@ -192,7 +207,7 @@ func TestV03(t *testing.T) {
 	}
 
 	// German UI for the new pages
-	for path, want := range map[string]string{"/ssh": "Öffentlichen Schlüssel signieren", "/host": "Handlungsbedarf", "/settings": "Jetzt prüfen", "/": "Update verfügbar!"} {
+	for path, want := range map[string]string{"/ssh": "Schritt-für-Schritt-Anleitung", "/host": "Handlungsbedarf", "/settings": "Jetzt prüfen", "/": "Update verfügbar!"} {
 		req, _ := http.NewRequest("GET", ts.URL+path, nil)
 		req.Header.Set("Accept-Language", "de-DE,de;q=0.9")
 		res, err := hc.Do(req)
@@ -227,4 +242,13 @@ func firstMatch(s, pat string) string {
 		end = len(s)
 	}
 	return s[i:end]
+}
+
+func TestIsLocalPath(t *testing.T) {
+	for p, want := range map[string]bool{"/": true, "/certs?x=1": true, "/ssh": true, "": false, "//evil.example": false, "/\\evil.example": false,
+		"https://evil.example": false, "/a\\b": false, "/a\nb": false, "evil": false} {
+		if got := isLocalPath(p); got != want {
+			t.Errorf("isLocalPath(%q) = %v", p, got)
+		}
+	}
 }

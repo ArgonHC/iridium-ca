@@ -3,7 +3,7 @@
 package buildinfo
 
 // Version is the release version.
-var Version = "v0.3.0-dev"
+var Version = "v0.3.1-dev"
 
 // Commit is the git commit of the build.
 var Commit = "unknown"

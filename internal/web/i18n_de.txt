@@ -769,3 +769,174 @@ Kernel settings	Kernel-Einstellungen
 Network	Netzwerk
 Accounts	Konten
 Storage	Speicher
+Full guide	Vollständige Anleitung
+Iridium can sign SSH keys. A server that trusts Iridium's	Iridium kann SSH-Schlüssel signieren. Ein Server, der Iridiums
+user CA	Benutzer-CA
+accepts every user certificate signed by it — no more copying keys into	vertraut, akzeptiert jedes damit signierte Benutzerzertifikat – kein Kopieren von Schlüsseln mehr in
+on every server. Clients that trust the	auf jedem Server. Clients, die der
+host CA	Host-CA
+stop asking “Are you sure you want to continue connecting?”.	vertrauen, fragen nicht mehr „Are you sure you want to continue connecting?“.
+New to SSH certificates? The terms in two minutes	Neu bei SSH-Zertifikaten? Die Begriffe in zwei Minuten
+Key pair	Schlüsselpaar
+Created on your computer with	Wird auf deinem Computer erzeugt mit
+: a private key (	: ein privater Schlüssel (
+, stays on your computer, never upload it) and a public key (	, bleibt auf deinem Computer, niemals hochladen) und ein öffentlicher Schlüssel (
+, safe to share).	, darf weitergegeben werden).
+Your public key plus a signature from Iridium. It says: “this key may log in as these users until this date”. File:	Dein öffentlicher Schlüssel plus eine Signatur von Iridium. Sie besagt: „Dieser Schlüssel darf sich bis zu diesem Datum als diese Benutzer anmelden“. Datei:
+, next to the key.	, neben dem Schlüssel.
+Signs keys of people. Servers trust it with one line in their SSH configuration.	Signiert Schlüssel von Personen. Server vertrauen ihr mit einer Zeile in ihrer SSH-Konfiguration.
+Signs the keys of servers. Your computer trusts it with one line in	Signiert die Schlüssel von Servern. Dein Computer vertraut ihr mit einer Zeile in
+Principal	Principal
+User certificates: the	Benutzerzertifikate: die
+login names	Login-Namen
+the certificate is valid for — what you type before the	, für die das Zertifikat gilt – das, was du vor dem
+. Host certificates: the	eingibst. Host-Zertifikate: die
+names of the server	Namen des Servers
+(e.g.	(z. B.
+SSH certificates are not X.509 certificates; that is why they have their own CAs.	SSH-Zertifikate sind keine X.509-Zertifikate; deshalb haben sie eigene CAs.
+Step-by-step guide	Schritt-für-Schritt-Anleitung
+Steps 1–6 let you log in with a certificate. Steps 7 and 8 are optional and end the fingerprint prompts. Click a step to open it.	Mit den Schritten 1–6 meldest du dich per Zertifikat an. Die Schritte 7 und 8 sind optional und beenden die Fingerprint-Abfragen. Klicke auf einen Schritt, um ihn zu öffnen.
+Create the SSH CAs	SSH-CAs anlegen
+done	erledigt
+One time only. Iridium creates two signing keys: one for users and one for servers (hosts). They are stored encrypted like your other CA keys.	Nur einmal nötig. Iridium erzeugt zwei Signaturschlüssel: einen für Benutzer und einen für Server (Hosts). Sie werden wie deine anderen CA-Schlüssel verschlüsselt gespeichert.
+User CA:	Benutzer-CA:
+exists	vorhanden
+missing	fehlt
+Host CA:	Host-CA:
+Create user CA	Benutzer-CA anlegen
+Create host CA	Host-CA anlegen
+Ask a tenant admin to create the CAs.	Bitte einen Mandanten-Admin, die CAs anzulegen.
+Create a key on your computer	Schlüssel auf deinem Computer erzeugen
+Skip this step if you already have a key (	Überspringe diesen Schritt, wenn du schon einen Schlüssel hast (
+exists). Enter a passphrase when asked: it protects the key if your computer is stolen.	existiert). Gib bei der Abfrage eine Passphrase ein: Sie schützt den Schlüssel, falls dein Computer gestohlen wird.
+Linux, macOS, Bazzite (Terminal)	Linux, macOS, Bazzite (Terminal)
+Windows 10/11 (PowerShell)	Windows 10/11 (PowerShell)
+The second command prints your	Der zweite Befehl zeigt deinen
+public	öffentlichen
+key: one line starting with	Schlüssel: eine Zeile, die mit
+. You need it in the next step.	beginnt. Du brauchst sie im nächsten Schritt.
+Sign your public key (user certificate)	Öffentlichen Schlüssel signieren (Benutzerzertifikat)
+issued	ausgestellt
+Create the user CA first (step 1).	Lege zuerst die Benutzer-CA an (Schritt 1).
+You need the operator role to sign keys.	Zum Signieren brauchst du die Rolle Operator.
+Your public key	Dein öffentlicher Schlüssel
+(the line from step 2 — the file ending in	(die Zeile aus Schritt 2 – die Datei mit der Endung
+, never the private key)	, niemals der private Schlüssel)
+Principals = login names on the servers	Principals = Login-Namen auf den Servern
+(what you type before the @: for	(das, was vor dem @ steht: für
+enter	trage
+; several names separated by commas)	ein; mehrere Namen durch Kommas getrennt)
+Name for the logs	Name für die Logs
+(optional, e.g. max-laptop)	(optional, z. B. max-laptop)
+Valid for days	Gültig für Tage
+(empty = 30)	(leer = 30)
+and hours	und Stunden
+Advanced: restrictions	Erweitert: Einschränkungen
+Allowed features	Erlaubte Funktionen
+Only from these networks (source-address)	Nur aus diesen Netzen (source-address)
+(optional, e.g. 192.168.1.0/24)	(optional, z. B. 192.168.1.0/24)
+Always run this command (force-command)	Immer diesen Befehl ausführen (force-command)
+(optional, e.g. for backup accounts)	(optional, z. B. für Backup-Konten)
+Every server that trusts the user CA accepts this certificate for the names you enter. Only enter the names you need.	Jeder Server, der der Benutzer-CA vertraut, akzeptiert dieses Zertifikat für die eingetragenen Namen. Trage nur die Namen ein, die du brauchst.
+Sign user key	Benutzerschlüssel signieren
+Save the certificate on your computer	Zertifikat auf deinem Computer speichern
+After signing, Iridium shows ready-to-copy commands that save the certificate as	Nach dem Signieren zeigt Iridium fertige Befehle, die das Zertifikat speichern als
+— next to your key. SSH finds it there automatically. Alternatively download the file and move it into the	– neben deinem Schlüssel. SSH findet es dort automatisch. Alternativ die Datei herunterladen und verschieben in den Ordner
+folder:	:
+Linux, macOS, Bazzite	Linux, macOS, Bazzite
+Windows (PowerShell)	Windows (PowerShell)
+shows the principals and how long the certificate is valid. If you use an SSH agent (	zeigt die Principals und wie lange das Zertifikat gilt. Wenn du einen SSH-Agent nutzt (
+), add the key again so the agent picks up the certificate:	), füge den Schlüssel erneut hinzu, damit der Agent das Zertifikat übernimmt:
+Prepare each server (trust the user CA)	Jeden Server vorbereiten (Benutzer-CA vertrauen)
+Log in to the server	Melde dich am Server an –
+the usual way	wie bisher
+(password or existing key) and paste this block into its terminal. It contains Iridium's user CA key, so nothing has to be downloaded to trust it. It works on Debian, Ubuntu, RHEL, Rocky, AlmaLinux and SUSE.	(Passwort oder vorhandener Schlüssel) – und füge diesen Block in sein Terminal ein. Er enthält den Schlüssel der Benutzer-CA, es muss also nichts heruntergeladen werden. Funktioniert unter Debian, Ubuntu, RHEL, Rocky, AlmaLinux und SUSE.
+What does this do?	Was passiert dabei?
+Saves the public key of Iridium's user CA as	Speichert den öffentlichen Schlüssel der Benutzer-CA als
+Creates an (empty) list of revoked keys. Step 9 keeps it up to date; sshd refuses	Legt eine (leere) Liste gesperrter Schlüssel an. Schritt 9 hält sie aktuell; sshd lehnt
+all	alle
+key logins if this file is missing.	Schlüssel-Anmeldungen ab, wenn diese Datei fehlt.
+Adds two lines to the SSH server configuration (a separate file, your	Fügt der SSH-Server-Konfiguration zwei Zeilen hinzu (eigene Datei, deine
+stays untouched).	bleibt unverändert).
+Checks the configuration (	Prüft die Konfiguration (
+) and only then reloads the SSH server. Existing sessions stay open.	) und lädt den SSH-Server erst dann neu. Bestehende Sitzungen bleiben offen.
+Very old systems without	Sehr alte Systeme ohne
+: add the two lines at the top of	: die beiden Zeilen stattdessen oben in
+instead. Logging in as	eintragen. Die Anmeldung als
+also requires	erfordert außerdem
+(the default) or	(Standard) oder
+Test the login	Anmeldung testen
+Keep your current session open until this works.	Lass deine aktuelle Sitzung offen, bis das funktioniert.
+Replace	Ersetze
+with a principal from your certificate and the host name with your server. Lines with	durch einen Principal aus deinem Zertifikat und den Hostnamen durch deinen Server. Zeilen mit
+mean it worked. Afterwards you can remove your old key from the server's	bedeuten, dass es geklappt hat. Danach kannst du deinen alten Schlüssel aus
+— the certificate is enough.	auf dem Server entfernen – das Zertifikat genügt.
+Optional: host certificate for a server	Optional: Host-Zertifikat für einen Server
+Proves the server's identity to clients (step 8). On the server, print its host key and paste it below:	Weist die Identität des Servers gegenüber Clients nach (Schritt 8). Zeige auf dem Server seinen Host-Schlüssel an und füge ihn unten ein:
+Create the host CA first (step 1).	Lege zuerst die Host-CA an (Schritt 1).
+Server host key	Host-Schlüssel des Servers
+of the server)	des Servers)
+Principals = names of the server	Principals = Namen des Servers
+(every name and IP you use with ssh, e.g.	(jeder Name und jede IP, die du mit ssh verwendest, z. B.
+; must be within the tenant's domains:	; müssen in den Domains des Mandanten liegen:
+(empty = 365)	(leer = 365)
+Sign host key	Host-Schlüssel signieren
+The result page shows the commands that install the certificate on the server.	Die Ergebnisseite zeigt die Befehle, die das Zertifikat auf dem Server installieren.
+Optional: let your computer trust host certificates	Optional: deinem Computer Host-Zertifikate vertrauen lassen
+One line in	Eine Zeile in
+: from then on every server with a host certificate for these names (	: Danach wird jeder Server mit einem Host-Zertifikat für diese Namen (
+) is accepted without the fingerprint question.	) ohne Fingerprint-Abfrage akzeptiert.
+For all users of a computer: append the line to	Für alle Benutzer eines Computers: die Zeile anhängen an
+(Windows:	(Windows:
+). If you connected to a server before, remove its old entry once:	). Wenn du dich früher schon mit einem Server verbunden hast, entferne einmal seinen alten Eintrag:
+Renew and revoke	Erneuern und sperren
+Renew:	Erneuern:
+user certificates expire (default 30 days). Sign the same public key again (step 3) and save the new certificate (step 4).	Benutzerzertifikate laufen ab (Standard 30 Tage). Signiere denselben öffentlichen Schlüssel erneut (Schritt 3) und speichere das neue Zertifikat (Schritt 4).
+Revoke:	Sperren:
+lost laptop or employee left? Click	Laptop verloren oder Mitarbeiter ausgeschieden? Klicke in der Liste unten auf
+in the list below. Servers learn about it from the revocation list — install this automatic refresh once per server (every hour):	. Server erfahren davon über die Sperrliste – richte diese automatische Aktualisierung einmal pro Server ein (stündlich):
+sshd reads the list at every login; no reload is needed. Automation (CI, Ansible) can sign keys with the API:	sshd liest die Liste bei jeder Anmeldung; ein Neuladen ist nicht nötig. Automatisierung (CI, Ansible) kann Schlüssel per API signieren:
+, see the full guide.	, siehe vollständige Anleitung.
+Still asked for a password	Es wird weiter nach einem Passwort gefragt
+Run step 6 with	Führe Schritt 6 mit
+. No	aus. Keine Zeile mit
+line: the certificate is not next to the key or has the wrong name (	: Das Zertifikat liegt nicht neben dem Schlüssel oder heißt falsch (
+). Desktop key agents sometimes ignore certificates: add	). Schlüssel-Agents von Desktops ignorieren Zertifikate manchmal: ergänze
+under	unter
+“name is not a listed principal”	„name is not a listed principal“
+In the server log (	Im Server-Log (
+): the login name is not in the certificate. Sign again with the right principal (step 3).	): Der Login-Name steht nicht im Zertifikat. Erneut mit dem richtigen Principal signieren (Schritt 3).
+“Certificate invalid: expired”	„Certificate invalid: expired“
+Sign again (step 3). Check the clock on both computers (	Erneut signieren (Schritt 3). Prüfe die Uhrzeit auf beiden Computern (
+All key logins fail on a server	Alle Schlüssel-Anmeldungen an einem Server schlagen fehl
+is missing or unreadable — run	fehlt oder ist nicht lesbar – führe
+(console access) and check the timer from step 9.	aus (Konsolenzugang) und prüfe den Timer aus Schritt 9.
+root login refused	root-Anmeldung abgelehnt
+on the server. Use a personal account with sudo (recommended) or set	auf dem Server. Nutze ein persönliches Konto mit sudo (empfohlen) oder setze
+Fingerprint question appears anyway	Die Fingerprint-Abfrage erscheint trotzdem
+The name you typed is not a principal of the host certificate, the server does not send it (	Der eingegebene Name ist kein Principal des Host-Zertifikats, der Server sendet es nicht (Zeile
+line, step 7), or an old entry in	, Schritt 7) oder ein alter Eintrag in
+wins:	hat Vorrang:
+No SSH CA yet — see step 1.	Noch keine SSH-CA – siehe Schritt 1.
+Create another SSH CA	Weitere SSH-CA anlegen
+Additional CAs are rarely needed — for example a separate user CA for another group of servers.	Weitere CAs braucht man selten – etwa eine eigene Benutzer-CA für eine andere Gruppe von Servern.
+Public files	Öffentliche Dateien
+Served without login by the repository	Ohne Anmeldung über das Repository abrufbar
+The guide puts the CA keys directly into the commands instead of downloading them: that way nobody on the network can swap them.	Die Anleitung schreibt die CA-Schlüssel direkt in die Befehle, statt sie herunterzuladen: So kann sie niemand im Netzwerk austauschen.
+Principals	Principals
+Certificate (one line)	Zertifikat (eine Zeile)
+Download file	Datei herunterladen
+Save it on your computer	Auf deinem Computer speichern
+Paste one of these commands on the computer that has the private key	Füge einen dieser Befehle auf dem Computer ein, der den privaten Schlüssel
+. The certificate is public; it is safe to copy.	hat. Das Zertifikat ist öffentlich; Kopieren ist unbedenklich.
+Your key has another file name? Save the certificate as	Dein Schlüssel heißt anders? Speichere das Zertifikat als
+next to it. Using an SSH agent? Run	daneben. Du nutzt einen SSH-Agent? Führe
+for the key again.	für den Schlüssel erneut aus.
+Log in	Anmelden
+The server must trust the user CA (step 5 of the guide on the SSH page). Valid until	Der Server muss der Benutzer-CA vertrauen (Schritt 5 der Anleitung auf der SSH-Seite). Gültig bis
+— sign the same public key again to renew.	– zum Erneuern denselben öffentlichen Schlüssel erneut signieren.
+Install it on the server	Auf dem Server installieren
+Paste this block on the server whose host key you signed (as a user with sudo):	Füge diesen Block auf dem Server ein, dessen Host-Schlüssel du signiert hast (als Benutzer mit sudo):
+Then let your computer trust the host CA (step 8 on the SSH page). Valid until	Lass danach deinen Computer der Host-CA vertrauen (Schritt 8 auf der SSH-Seite). Gültig bis
+; sign the host key again before that date.	; signiere den Host-Schlüssel vor diesem Datum erneut.
+Troubleshooting	Fehlersuche

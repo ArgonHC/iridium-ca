@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -84,8 +85,28 @@ func (v *Validator) dialContext(ctx context.Context, network, addr string) (net.
 	return nil, last
 }
 
+var (
+	tokenRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	hostnameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$`)
+)
+
 // HTTP01 fetches the key authorization from http://name/.well-known/acme-challenge/token.
+//
+// Fetching a URL derived from a client-supplied identifier is what HTTP-01
+// is (RFC 8555, section 8.3). Safeguards against server-side request forgery:
+// identifiers are checked against the directory's allowed domains and networks
+// before an order is accepted; only http on the configured port is used;
+// every connection - redirects included - goes through dialContext, which
+// resolves the name itself and refuses loopback, link-local (cloud metadata),
+// multicast and unspecified addresses; redirects are limited to ports 80/443;
+// no proxy is used and at most 8 KiB of the response is read.
 func (v *Validator) HTTP01(name, token, keyAuth string) error {
+	if !tokenRe.MatchString(token) {
+		return errors.New("HTTP-01: invalid token")
+	}
+	if net.ParseIP(name) == nil && (len(name) > 253 || !hostnameRe.MatchString(name)) {
+		return fmt.Errorf("HTTP-01: %q is not a valid host name", name)
+	}
 	tr := &http.Transport{DialContext: v.dialContext, Proxy: nil, DisableKeepAlives: true,
 		TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 5 * time.Second}
 	tr.TLSClientConfig = nil

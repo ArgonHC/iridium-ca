@@ -13,8 +13,26 @@ import (
 	"github.com/ArgonHC/iridium-ca/internal/core"
 )
 
+// isLocalPath reports whether p is a path on this server: it starts with a
+// single "/" (not "//" or "/\\", which browsers treat as another host) and
+// contains no backslashes or control characters.
+func isLocalPath(p string) bool {
+	if p == "" || p[0] != '/' {
+		return false
+	}
+	if len(p) > 1 && (p[1] == '/' || p[1] == '\\') {
+		return false
+	}
+	for _, c := range p {
+		if c == '\\' || c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func safeNext(next string) string {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+	if !isLocalPath(next) {
 		return "/"
 	}
 	return next

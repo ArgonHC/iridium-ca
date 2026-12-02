@@ -228,6 +228,10 @@ func (c *Core) SignSSH(a Actor, in SSHSignInput) (SSHCert, error) {
 	if validity > time.Duration(maxDays)*24*time.Hour {
 		return SSHCert{}, fmt.Errorf("%s certificates may be valid for at most %d days", ca.Kind, maxDays)
 	}
+	// The key ID ends up in sshd logs, the certificate line and the revoked-keys file.
+	if len(req.KeyID) > 128 || strings.IndexFunc(req.KeyID, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return SSHCert{}, errors.New("key ID: at most 128 characters, no line breaks or control characters")
+	}
 	if req.KeyID == "" {
 		req.KeyID = principals[0]
 	}

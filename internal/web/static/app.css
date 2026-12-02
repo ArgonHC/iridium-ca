@@ -176,3 +176,19 @@ ul.plain{list-style:none;padding:0;margin:.3rem 0}ul.plain li{margin:.25rem 0}
 .lang-switch{display:inline-flex;gap:.3rem}
 @media (max-width:700px){.trust-grid{grid-template-columns:1fr}}
 .qr-totp{margin:.6rem 0}.qr-totp svg{width:220px;height:220px;border-radius:.4rem}
+
+/* v0.3.1: step-by-step guides */
+.guide { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+details.step pre { max-width: 100%; }
+details.step { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .15rem .9rem; }
+details.step[open] { padding-bottom: .9rem; }
+details.step > summary { display: flex; align-items: center; gap: .6rem; font-weight: 600; margin: .45rem 0; list-style: none; }
+details.step > summary::-webkit-details-marker { display: none; }
+details.step > summary .num { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: .85rem; flex: none; }
+details.step.done > summary .num { background: var(--ok-soft); color: var(--ok); }
+details.step > summary .badge { margin-left: auto; }
+details.step .why { color: var(--muted); }
+details.step h3 { margin: .6rem 0 .2rem; }
+.oscols { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.oscols > div { min-width: 0; }
+@media (max-width: 900px) { .oscols { grid-template-columns: 1fr; } }

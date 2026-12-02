@@ -87,4 +87,15 @@ Iridium protects CA private keys and the right to use them.
   directory writable), executes only local inspection tools (`sshd -T`,
   `ss`, `nft`, `systemctl`, …) and writes a single JSON report.
 
+### Static analysis and intentional exceptions
+
+GitHub code scanning (CodeQL) runs on every push. Three findings are
+intentional and documented in the code:
+
+| Finding | Where | Why it is intended |
+|---|---|---|
+| Uncontrolled data used in network request | `internal/acme/validate.go` | HTTP-01 validation *is* a request to the name a client asked for (RFC 8555 §8.3). Names must match the directory's allowed domains; the validator resolves names itself and refuses loopback, link-local (cloud metadata), multicast and unspecified addresses — also after redirects —, uses no proxy, only ports 80/443 and reads at most 8 KiB. |
+| Disabled TLS certificate check | `internal/monitor/monitor.go` | The endpoint monitor must read whatever certificate a server presents — expired, self-signed or foreign — to report it. It sends no data and evaluates the certificate itself. TLS 1.2 is the minimum. |
+| Weak cryptographic algorithm (3DES) | `internal/pkcs12/pkcs12.go` | Only the explicitly selected *PKCS#12 legacy* export uses PBE-SHA1-3DES, because Windows Server 2016 and many appliances cannot read anything else. The default export uses PBES2 with AES-256 and PBKDF2-SHA256. |
+
 See [docs/architecture.md](docs/architecture.md) for the full key hierarchy.

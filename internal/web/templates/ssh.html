@@ -1,46 +1,258 @@
 {{define "content"}}
-{{$st := .Data.Setup}}
-<div class="page-head"><h1>SSH certificates</h1></div>
-<p class="muted">OpenSSH certificates replace <code>known_hosts</code> warnings and scattered <code>authorized_keys</code> files: servers trust one user CA, clients trust one host CA. They are a different format than X.509 and use their own CAs.</p>
+{{$st := .Data.Setup}}{{$g := .Data.Guide}}
+<div class="page-head"><h1>SSH certificates</h1><a class="btn" href="https://github.com/ArgonHC/iridium-ca/blob/main/docs/SSH.md" target="_blank" rel="noopener noreferrer">Full guide</a></div>
+<p>Iridium can sign SSH keys. A server that trusts Iridium's <strong>user CA</strong> accepts every user certificate signed by it — no more copying keys into <code>authorized_keys</code> on every server. Clients that trust the <strong>host CA</strong> stop asking “Are you sure you want to continue connecting?”.</p>
+
+<details class="card">
+  <summary><strong>New to SSH certificates? The terms in two minutes</strong></summary>
+  <dl class="kv">
+    <dt>Key pair</dt><dd>Created on your computer with <code>ssh-keygen</code>: a private key (<code>id_ed25519</code>, stays on your computer, never upload it) and a public key (<code>id_ed25519.pub</code>, safe to share).</dd>
+    <dt>Certificate</dt><dd>Your public key plus a signature from Iridium. It says: “this key may log in as these users until this date”. File: <code>id_ed25519-cert.pub</code>, next to the key.</dd>
+    <dt>User CA</dt><dd>Signs keys of people. Servers trust it with one line in their SSH configuration.</dd>
+    <dt>Host CA</dt><dd>Signs the keys of servers. Your computer trusts it with one line in <code>known_hosts</code>.</dd>
+    <dt>Principal</dt><dd>User certificates: the <strong>login names</strong> the certificate is valid for — what you type before the <code>@</code> in <code>ssh root@server</code>. Host certificates: the <strong>names of the server</strong> (e.g. <code>web01.example.com</code>).</dd>
+  </dl>
+  <p class="small muted">SSH certificates are not X.509 certificates; that is why they have their own CAs.</p>
+</details>
+
+<section class="card">
+  <h2>Step-by-step guide</h2>
+  <p class="small muted">Steps 1–6 let you log in with a certificate. Steps 7 and 8 are optional and end the fingerprint prompts. Click a step to open it.</p>
+  <div class="guide">
+
+  <details class="step{{if and $g.UserCA $g.HostCA}} done{{end}}"{{if not (and $g.UserCA $g.HostCA)}} open{{end}}>
+    <summary><span class="num">1</span><span>Create the SSH CAs</span>{{if and $g.UserCA $g.HostCA}}<span class="badge ok">done</span>{{end}}</summary>
+    <p class="why">One time only. Iridium creates two signing keys: one for users and one for servers (hosts). They are stored encrypted like your other CA keys.</p>
+    <ul class="small">
+      <li>User CA: {{if $g.UserCA}}<span class="badge ok">exists</span> {{$g.UserCA.Name}}{{else}}<span class="badge warn">missing</span>{{end}}</li>
+      <li>Host CA: {{if $g.HostCA}}<span class="badge ok">exists</span> {{$g.HostCA.Name}}{{else}}<span class="badge warn">missing</span>{{end}}</li>
+    </ul>
+    {{if .Can "cas"}}
+    {{if not $g.UserCA}}<form method="post" action="/ssh/cas" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="kind" value="user"><input type="hidden" name="name" value="User CA"><button class="btn primary">Create user CA</button></form>{{end}}
+    {{if not $g.HostCA}}<form method="post" action="/ssh/cas" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="kind" value="host"><input type="hidden" name="name" value="Host CA"><button class="btn primary">Create host CA</button></form>{{end}}
+    {{else if not (and $g.UserCA $g.HostCA)}}<p class="small">Ask a tenant admin to create the CAs.</p>{{end}}
+  </details>
+
+  <details class="step{{if $g.UserCerts}} done{{end}}"{{if and $g.UserCA (not $g.UserCerts)}} open{{end}}>
+    <summary><span class="num">2</span><span>Create a key on your computer</span>{{if $g.UserCerts}}<span class="badge ok">done</span>{{end}}</summary>
+    <p class="why">Skip this step if you already have a key (<code>~/.ssh/id_ed25519.pub</code> exists). Enter a passphrase when asked: it protects the key if your computer is stolen.</p>
+    <div class="oscols">
+      <div><h3 class="small">Linux, macOS, Bazzite (Terminal)</h3>
+<pre class="small" id="g-key-linux">ssh-keygen -t ed25519
+cat ~/.ssh/id_ed25519.pub</pre>
+        <button type="button" class="btn small" data-copy="#g-key-linux">Copy</button></div>
+      <div><h3 class="small">Windows 10/11 (PowerShell)</h3>
+<pre class="small" id="g-key-win">ssh-keygen -t ed25519
+Get-Content $env:USERPROFILE\.ssh\id_ed25519.pub</pre>
+        <button type="button" class="btn small" data-copy="#g-key-win">Copy</button></div>
+    </div>
+    <p class="small">The second command prints your <strong>public</strong> key: one line starting with <code>ssh-ed25519 AAAA…</code>. You need it in the next step.</p>
+  </details>
+
+  <details class="step{{if $g.UserCerts}} done{{end}}"{{if and $g.UserCA (not $g.UserCerts)}} open{{end}} id="sign-user">
+    <summary><span class="num">3</span><span>Sign your public key (user certificate)</span>{{if $g.UserCerts}}<span class="badge ok">{{$g.UserCerts}} <span>issued</span></span>{{end}}</summary>
+    {{if not $g.UserCA}}<p class="small">Create the user CA first (step 1).</p>
+    {{else if not (.Can "issue")}}<p class="small">You need the operator role to sign keys.</p>
+    {{else}}
+    <form method="post" action="/ssh/sign" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ca" value="{{$g.UserCA.ID}}">
+      <label class="field">Your public key <span class="muted small">(the line from step 2 — the file ending in <code>.pub</code>, never the private key)</span>
+        <textarea name="public_key" rows="3" class="mono small" placeholder="ssh-ed25519 AAAAC3Nza… you@laptop" required></textarea></label>
+      <label class="field">Principals = login names on the servers <span class="muted small">(what you type before the @: for <code>ssh root@server</code> enter <code>root</code>; several names separated by commas)</span>
+        <input name="principals" class="mono" placeholder="root" required></label>
+      <div class="row">
+        <label class="field">Name for the logs <span class="muted small">(optional, e.g. max-laptop)</span><input name="key_id"></label>
+        <label class="field">Valid for days <span class="muted small">(empty = 30)</span><input name="days" type="number" min="0" max="365"></label>
+        <label class="field">and hours<input name="hours" type="number" min="0" max="23" value="0"></label>
+      </div>
+      <details><summary class="small">Advanced: restrictions</summary>
+        <fieldset class="field"><legend>Allowed features</legend>{{range .Data.Extensions}}<label class="check"><input type="checkbox" name="ext" value="{{.}}" checked> {{.}}</label>{{end}}</fieldset>
+        <label class="field">Only from these networks (source-address) <span class="muted small">(optional, e.g. 192.168.1.0/24)</span><input name="source_address" class="mono"></label>
+        <label class="field">Always run this command (force-command) <span class="muted small">(optional, e.g. for backup accounts)</span><input name="force_command" class="mono"></label>
+      </details>
+      <p class="small muted">Every server that trusts the user CA accepts this certificate for the names you enter. Only enter the names you need.</p>
+      <button class="btn primary">Sign user key</button>
+    </form>
+    {{end}}
+  </details>
+
+  <details class="step">
+    <summary><span class="num">4</span><span>Save the certificate on your computer</span></summary>
+    <p class="why">After signing, Iridium shows ready-to-copy commands that save the certificate as <code>~/.ssh/id_ed25519-cert.pub</code> — next to your key. SSH finds it there automatically. Alternatively download the file and move it into the <code>.ssh</code> folder:</p>
+    <div class="oscols">
+      <div><h3 class="small">Linux, macOS, Bazzite</h3>
+<pre class="small" id="g-save-linux">mv ~/Downloads/id_ed25519-cert.pub ~/.ssh/
+ssh-keygen -L -f ~/.ssh/id_ed25519-cert.pub</pre>
+        <button type="button" class="btn small" data-copy="#g-save-linux">Copy</button></div>
+      <div><h3 class="small">Windows (PowerShell)</h3>
+<pre class="small" id="g-save-win">Move-Item $env:USERPROFILE\Downloads\id_ed25519-cert.pub $env:USERPROFILE\.ssh\ -Force
+ssh-keygen -L -f $env:USERPROFILE\.ssh\id_ed25519-cert.pub</pre>
+        <button type="button" class="btn small" data-copy="#g-save-win">Copy</button></div>
+    </div>
+    <p class="small"><code>ssh-keygen -L</code> shows the principals and how long the certificate is valid. If you use an SSH agent (<code>ssh-add</code>), add the key again so the agent picks up the certificate: <code>ssh-add ~/.ssh/id_ed25519</code>.</p>
+  </details>
+
+  <details class="step"{{if and $g.UserCerts (not $g.HostCerts)}} open{{end}}>
+    <summary><span class="num">5</span><span>Prepare each server (trust the user CA)</span></summary>
+    {{if not $st.UserCA}}<p class="small">Create the user CA first (step 1).</p>{{else}}
+    <p class="why">Log in to the server <strong>the usual way</strong> (password or existing key) and paste this block into its terminal. It contains Iridium's user CA key, so nothing has to be downloaded to trust it. It works on Debian, Ubuntu, RHEL, Rocky, AlmaLinux and SUSE.</p>
+<pre class="small" id="g-server">sudo tee /etc/ssh/iridium_user_ca.pub &gt;/dev/null &lt;&lt;'EOF'
+{{$st.UserCA}}
+EOF
+sudo touch /etc/ssh/iridium_revoked_keys
+sudo tee /etc/ssh/sshd_config.d/50-iridium.conf &gt;/dev/null &lt;&lt;'EOF'
+TrustedUserCAKeys /etc/ssh/iridium_user_ca.pub
+RevokedKeys /etc/ssh/iridium_revoked_keys
+EOF
+sudo sshd -t &amp;&amp; (sudo systemctl reload ssh 2&gt;/dev/null || sudo systemctl reload sshd) &amp;&amp; echo "OK: this server accepts Iridium user certificates"</pre>
+    <button type="button" class="btn small" data-copy="#g-server">Copy</button>
+    <details><summary class="small">What does this do?</summary>
+      <ol class="small">
+        <li>Saves the public key of Iridium's user CA as <code>/etc/ssh/iridium_user_ca.pub</code>.</li>
+        <li>Creates an (empty) list of revoked keys. Step 9 keeps it up to date; sshd refuses <em>all</em> key logins if this file is missing.</li>
+        <li>Adds two lines to the SSH server configuration (a separate file, your <code>sshd_config</code> stays untouched).</li>
+        <li>Checks the configuration (<code>sshd -t</code>) and only then reloads the SSH server. Existing sessions stay open.</li>
+      </ol>
+      <p class="small">Very old systems without <code>/etc/ssh/sshd_config.d</code>: add the two lines at the top of <code>/etc/ssh/sshd_config</code> instead. Logging in as <code>root</code> also requires <code>PermitRootLogin prohibit-password</code> (the default) or <code>yes</code>.</p>
+    </details>
+    {{end}}
+  </details>
+
+  <details class="step">
+    <summary><span class="num">6</span><span>Test the login</span></summary>
+    <p class="why">Keep your current session open until this works.</p>
+<pre class="small" id="g-test">ssh -v root@server.example.com 2&gt;&amp;1 | grep -iE "cert|Authenticated"</pre>
+    <button type="button" class="btn small" data-copy="#g-test">Copy</button>
+    <p class="small">Replace <code>root</code> with a principal from your certificate and the host name with your server. Lines with <code>ED25519-CERT</code> and <code>Authenticated … using "publickey"</code> mean it worked. Afterwards you can remove your old key from the server's <code>~/.ssh/authorized_keys</code> — the certificate is enough.</p>
+  </details>
+
+  <details class="step{{if $g.HostCerts}} done{{end}}" id="sign-host">
+    <summary><span class="num">7</span><span>Optional: host certificate for a server</span>{{if $g.HostCerts}}<span class="badge ok">{{$g.HostCerts}} <span>issued</span></span>{{end}}</summary>
+    <p class="why">Proves the server's identity to clients (step 8). On the server, print its host key and paste it below:</p>
+<pre class="small" id="g-hostkey">cat /etc/ssh/ssh_host_ed25519_key.pub</pre>
+    <button type="button" class="btn small" data-copy="#g-hostkey">Copy</button>
+    {{if not $g.HostCA}}<p class="small">Create the host CA first (step 1).</p>
+    {{else if .Can "issue"}}
+    <form method="post" action="/ssh/sign" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ca" value="{{$g.HostCA.ID}}">
+      <label class="field">Server host key <span class="muted small">(<code>ssh_host_ed25519_key.pub</code> of the server)</span>
+        <textarea name="public_key" rows="2" class="mono small" placeholder="ssh-ed25519 AAAAC3Nza… root@web01" required></textarea></label>
+      <label class="field">Principals = names of the server <span class="muted small">(every name and IP you use with ssh, e.g. <code>web01.example.com, web01</code>; must be within the tenant's domains: {{$st.Domains}})</span>
+        <input name="principals" class="mono" placeholder="web01.example.com, web01" required></label>
+      <label class="field">Valid for days <span class="muted small">(empty = 365)</span><input name="days" type="number" min="0" max="825"></label>
+      <button class="btn primary">Sign host key</button>
+    </form>
+    <p class="small muted">The result page shows the commands that install the certificate on the server.</p>
+    {{end}}
+  </details>
+
+  <details class="step">
+    <summary><span class="num">8</span><span>Optional: let your computer trust host certificates</span></summary>
+    {{if not $st.HostCA}}<p class="small">Create the host CA first (step 1).</p>{{else}}
+    <p class="why">One line in <code>known_hosts</code>: from then on every server with a host certificate for these names ({{$st.Domains}}) is accepted without the fingerprint question.</p>
+    <div class="oscols">
+      <div><h3 class="small">Linux, macOS, Bazzite</h3>
+<pre class="small" id="g-kh-linux">echo '@cert-authority {{$st.Domains}} {{$st.HostCA}}' &gt;&gt; ~/.ssh/known_hosts</pre>
+        <button type="button" class="btn small" data-copy="#g-kh-linux">Copy</button></div>
+      <div><h3 class="small">Windows (PowerShell)</h3>
+<pre class="small" id="g-kh-win">Add-Content -Encoding ascii $env:USERPROFILE\.ssh\known_hosts '@cert-authority {{$st.Domains}} {{$st.HostCA}}'</pre>
+        <button type="button" class="btn small" data-copy="#g-kh-win">Copy</button></div>
+    </div>
+    <p class="small">For all users of a computer: append the line to <code>/etc/ssh/ssh_known_hosts</code> (Windows: <code>C:\ProgramData\ssh\ssh_known_hosts</code>). If you connected to a server before, remove its old entry once: <code>ssh-keygen -R web01.example.com</code>.</p>
+    {{end}}
+  </details>
+
+  <details class="step">
+    <summary><span class="num">9</span><span>Renew and revoke</span></summary>
+    <p class="why"><strong>Renew:</strong> user certificates expire (default 30 days). Sign the same public key again (step 3) and save the new certificate (step 4). <strong>Revoke:</strong> lost laptop or employee left? Click <em>Revoke</em> in the list below. Servers learn about it from the revocation list — install this automatic refresh once per server (every hour):</p>
+<pre class="small" id="g-krl">sudo tee /usr/local/sbin/iridium-ssh-revoked-keys &gt;/dev/null &lt;&lt;'EOF'
+#!/bin/sh
+# Downloads Iridium's list of revoked SSH keys; keeps the old list if the download looks wrong.
+set -eu
+url='{{$st.Repo}}/ssh/{{$st.Tenant}}/revoked_keys'
+dst=/etc/ssh/iridium_revoked_keys
+tmp=$(mktemp /etc/ssh/.iridium_revoked_keys.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+curl -fsS --max-time 30 "$url" -o "$tmp"
+# every line must be a key, a comment or empty; any error also keeps the old list
+if awk '/^((ssh|ecdsa|sk)-[A-Za-z0-9@.-]+ [A-Za-z0-9+\/=]+( .*)?|#.*)?$/ { next } { bad = 1 } END { exit bad }' "$tmp"; then
+  chmod 0644 "$tmp" &amp;&amp; mv "$tmp" "$dst"
+else
+  echo "unexpected content from $url - keeping $dst" &gt;&amp;2; exit 1
+fi
+EOF
+sudo chmod 0755 /usr/local/sbin/iridium-ssh-revoked-keys
+sudo tee /etc/systemd/system/iridium-ssh-revoked-keys.service &gt;/dev/null &lt;&lt;'EOF'
+[Unit]
+Description=Refresh the Iridium SSH revocation list
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iridium-ssh-revoked-keys
+EOF
+sudo tee /etc/systemd/system/iridium-ssh-revoked-keys.timer &gt;/dev/null &lt;&lt;'EOF'
+[Unit]
+Description=Refresh the Iridium SSH revocation list hourly
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+[Install]
+WantedBy=timers.target
+EOF
+sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now iridium-ssh-revoked-keys.timer
+sudo systemctl start iridium-ssh-revoked-keys.service &amp;&amp; echo "OK: revocation list installed"</pre>
+    <button type="button" class="btn small" data-copy="#g-krl">Copy</button>
+    <p class="small muted">sshd reads the list at every login; no reload is needed. Automation (CI, Ansible) can sign keys with the API: <code>POST /api/v1/ssh/sign</code>, see the full guide.</p>
+  </details>
+
+  <details class="step">
+    <summary><span class="num">?</span><span>Troubleshooting</span></summary>
+    <table class="data compact small"><tbody>
+      <tr><td><strong>Still asked for a password</strong></td><td>Run step 6 with <code>-v</code>. No <code>ED25519-CERT</code> line: the certificate is not next to the key or has the wrong name (<code>id_ed25519-cert.pub</code> for <code>id_ed25519</code>). Desktop key agents sometimes ignore certificates: add <code>CertificateFile ~/.ssh/id_ed25519-cert.pub</code> under <code>Host *</code> in <code>~/.ssh/config</code>.</td></tr>
+      <tr><td><strong>“name is not a listed principal”</strong></td><td>In the server log (<code>journalctl -u ssh</code> or <code>-u sshd</code>): the login name is not in the certificate. Sign again with the right principal (step 3).</td></tr>
+      <tr><td><strong>“Certificate invalid: expired”</strong></td><td>Sign again (step 3). Check the clock on both computers (<code>timedatectl</code>).</td></tr>
+      <tr><td><strong>All key logins fail on a server</strong></td><td><code>/etc/ssh/iridium_revoked_keys</code> is missing or unreadable — run <code>sudo touch /etc/ssh/iridium_revoked_keys</code> (console access) and check the timer from step 9.</td></tr>
+      <tr><td><strong>root login refused</strong></td><td><code>PermitRootLogin no</code> on the server. Use a personal account with sudo (recommended) or set <code>prohibit-password</code>.</td></tr>
+      <tr><td><strong>Fingerprint question appears anyway</strong></td><td>The name you typed is not a principal of the host certificate, the server does not send it (<code>HostCertificate</code> line, step 7), or an old entry in <code>known_hosts</code> wins: <code>ssh-keygen -R &lt;name&gt;</code>.</td></tr>
+    </tbody></table>
+  </details>
+  </div>
+</section>
+
 <div class="grid two">
 <section class="card">
   <h2>SSH CAs</h2>
   <table class="data compact"><tbody>{{range .Data.CAs}}<tr>
     <td><strong>{{.Name}}</strong> <span class="badge neutral">{{.Kind}}</span><div class="tiny muted"><span>created</span> {{date .Created}}</div></td>
     <td class="tiny mono wrap">{{.PublicKey}}</td>
-  </tr>{{else}}<tr><td class="muted small">No SSH CA yet. Create one for hosts and one for users.</td></tr>{{end}}</tbody></table>
+  </tr>{{else}}<tr><td class="muted small">No SSH CA yet — see step 1.</td></tr>{{end}}</tbody></table>
   {{if .Can "cas"}}
+  <details><summary class="small">Create another SSH CA</summary>
   <form method="post" action="/ssh/cas" class="row">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <select name="kind"><option value="host">Host CA</option><option value="user">User CA</option></select>
+    <select name="kind"><option value="user">User CA</option><option value="host">Host CA</option></select>
     <input name="name" placeholder="name (optional)">
     <button class="btn">Create SSH CA</button>
   </form>
+  <p class="small muted">Additional CAs are rarely needed — for example a separate user CA for another group of servers.</p>
+  </details>
   {{end}}
 </section>
-{{if and (.Can "issue") .Data.CAs}}
 <section class="card">
-  <h2>Sign a public key</h2>
-  <form method="post" action="/ssh/sign" enctype="multipart/form-data" class="stack">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label class="field">CA<select name="ca">{{range .Data.CAs}}{{if eq .Status "active"}}<option value="{{.ID}}">{{.Name}} ({{.Kind}})</option>{{end}}{{end}}</select></label>
-    <label class="field">Public key <span class="muted small">(contents of the *.pub file, e.g. /etc/ssh/ssh_host_ed25519_key.pub or ~/.ssh/id_ed25519.pub)</span>
-      <textarea name="public_key" rows="3" class="mono small" placeholder="ssh-ed25519 AAAA… user@host"></textarea>
-      <span class="muted small">Or upload: <input type="file" name="public_key_file" accept=".pub,.txt"></span></label>
-    <label class="field">Principals <span class="muted small">(hosts: DNS names and IPs the clients use; users: login names; comma or line separated)</span><textarea name="principals" rows="2" class="mono small" required></textarea></label>
-    <label class="field">Key ID <span class="muted small">(shown in sshd logs; default: first principal)</span><input name="key_id"></label>
-    <div class="row"><label class="field">Days<input name="days" type="number" min="0" max="825" placeholder="host 365 / user 30"></label>
-      <label class="field">Hours<input name="hours" type="number" min="0" max="23" value="0"></label></div>
-    <details><summary class="small">User certificate options</summary>
-      <fieldset class="field"><legend>Permissions</legend>{{range .Data.Extensions}}<label class="check"><input type="checkbox" name="ext" value="{{.}}" checked> {{.}}</label>{{end}}</fieldset>
-      <label class="field">force-command <span class="muted small">(optional)</span><input name="force_command" class="mono"></label>
-      <label class="field">source-address <span class="muted small">(optional, e.g. 10.0.0.0/8,192.168.1.5)</span><input name="source_address" class="mono"></label>
-    </details>
-    <button class="btn primary">Sign</button>
-  </form>
+  <h2>Public files</h2>
+  <p class="small"><span>Served without login by the repository</span> ({{$st.Repo}}):</p>
+  <ul class="small mono">
+    <li><a href="{{$st.Repo}}/ssh/{{$st.Tenant}}/user-ca.pub">/ssh/{{$st.Tenant}}/user-ca.pub</a></li>
+    <li><a href="{{$st.Repo}}/ssh/{{$st.Tenant}}/host-ca.pub">/ssh/{{$st.Tenant}}/host-ca.pub</a></li>
+    <li><a href="{{$st.Repo}}/ssh/{{$st.Tenant}}/known_hosts">/ssh/{{$st.Tenant}}/known_hosts</a></li>
+    <li><a href="{{$st.Repo}}/ssh/{{$st.Tenant}}/revoked_keys">/ssh/{{$st.Tenant}}/revoked_keys</a></li>
+  </ul>
+  <p class="small muted">The guide puts the CA keys directly into the commands instead of downloading them: that way nobody on the network can swap them.</p>
 </section>
-{{end}}
 </div>
+
 <section class="card flush">
   <table class="data">
     <thead><tr><th>Key ID</th><th>Type</th><th>Principals</th><th>Valid until</th><th>Status</th><th></th></tr></thead>
@@ -50,38 +262,9 @@
       <td class="small">{{join .Principals ", "}}</td>
       <td class="small nowrap">{{datetime .ValidBefore}}</td>
       <td><span class="badge {{statusClass $stt}}">{{$stt}}</span></td>
-      <td class="right nowrap"><a class="btn small" href="/ssh/certs/{{.ID}}/cert">Certificate</a>
+      <td class="right nowrap"><a class="btn small" href="/ssh/certs/{{.ID}}">Details</a> <a class="btn small" href="/ssh/certs/{{.ID}}/cert">Download</a>
         {{if and ($.Can "revoke") (eq $stt "active")}}<form method="post" action="/ssh/certs/{{.ID}}/revoke" class="inline" data-confirm="Revoke {{.KeyID}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small ghost">Revoke</button></form>{{end}}</td>
     </tr>{{else}}<tr><td colspan="6" class="muted">No SSH certificates yet.</td></tr>{{end}}</tbody>
   </table>
-</section>
-<section class="card">
-  <h2>Set up servers and clients</h2>
-  <details open><summary>Server: host certificate and trusted user CA</summary>
-<pre class="small" id="ssh-server"># 1. host certificate: sign /etc/ssh/ssh_host_ed25519_key.pub above, then
-sudo install -m 0644 ssh_host_ed25519_key-cert.pub /etc/ssh/
-# 2. trust user certificates and the revocation list
-sudo curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/user-ca.pub -o /etc/ssh/iridium_user_ca.pub
-sudo curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/revoked_keys -o /etc/ssh/iridium_revoked_keys
-printf '%s\n' 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' \
-  'TrustedUserCAKeys /etc/ssh/iridium_user_ca.pub' \
-  'RevokedKeys /etc/ssh/iridium_revoked_keys' | sudo tee /etc/ssh/sshd_config.d/50-iridium.conf
-sudo sshd -t &amp;&amp; (sudo systemctl reload ssh 2&gt;/dev/null || sudo systemctl reload sshd)</pre>
-  <button type="button" class="btn small" data-copy="#ssh-server">Copy</button>
-  <p class="small muted">Refresh <code>iridium_revoked_keys</code> regularly (e.g. a daily timer). If the file is missing or unreadable, sshd rejects all public-key logins. Principals in user certificates are login names; restrict them per account with <code>AuthorizedPrincipalsFile</code> if needed.</p></details>
-  <details><summary>Clients: trust host certificates</summary>
-<pre class="small" id="ssh-client">curl -fsSL {{$st.Repo}}/ssh/{{$st.Tenant}}/known_hosts &gt;&gt; ~/.ssh/known_hosts
-# or system-wide: append to /etc/ssh/ssh_known_hosts</pre>
-  <button type="button" class="btn small" data-copy="#ssh-client">Copy</button>
-  <p class="small muted">The line is <code>@cert-authority {{$st.Domains}} &lt;host CA key&gt;</code>: every host certificate for these names is accepted without a fingerprint prompt.</p></details>
-  <details><summary>Users: certificate for a personal key</summary>
-<pre class="small">ssh-keygen -t ed25519            # creates ~/.ssh/id_ed25519 and id_ed25519.pub
-# sign id_ed25519.pub above (principal = login name), save the result as ~/.ssh/id_ed25519-cert.pub
-ssh-keygen -L -f ~/.ssh/id_ed25519-cert.pub   # shows principals and validity</pre></details>
-  <details><summary>Automation: renew a host certificate with the API</summary>
-<pre class="small">TOKEN=irt_…   # API token (Account › API tokens)
-curl -fsS -H "Authorization: Bearer $TOKEN" -X POST {{.Data.Base}}/api/v1/ssh/sign \
-  -d "{\"ca\":\"host\",\"public_key\":\"$(cat /etc/ssh/ssh_host_ed25519_key.pub)\",\"principals\":[\"$(hostname -f)\",\"$(hostname -s)\"]}" \
-  | jq -r .certificate | sudo tee /etc/ssh/ssh_host_ed25519_key-cert.pub &gt;/dev/null</pre></details>
 </section>
 {{end}}

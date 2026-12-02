@@ -197,12 +197,12 @@ Choose **one** of the following options.
 
 ### Option A — release archive (recommended)
 
-Replace `v0.3.0` with the latest release from the
+Replace `v0.3.1` with the latest release from the
 [releases page](https://github.com/ArgonHC/iridium-ca/releases) and `amd64`
 with `arm64` on ARM machines.
 
 ```bash
-VERSION=v0.3.0 ARCH=amd64
+VERSION=v0.3.1 ARCH=amd64
 BASE=https://github.com/ArgonHC/iridium-ca/releases/download/$VERSION
 cd /tmp
 curl -fLO $BASE/iridium-$VERSION-linux-$ARCH.tar.gz
@@ -226,7 +226,7 @@ sudo ./install.sh --pki-host pki.example.internal
 curl -fLO https://raw.githubusercontent.com/ArgonHC/iridium-ca/main/scripts/install.sh
 less install.sh                                    # read before you run it
 sudo bash install.sh --pki-host pki.example.internal            # latest release
-sudo bash install.sh --pki-host pki.example.internal --version v0.3.0
+sudo bash install.sh --pki-host pki.example.internal --version v0.3.1
 ```
 
 The script checks the Ed25519 signature of `SHA256SUMS` (the public key is
@@ -714,53 +714,32 @@ CA. Proxmox and acme.sh do not use ARI yet; they renew 30 days before expiry.
 
 ## 10. SSH certificates
 
-Iridium can also act as an **OpenSSH certificate authority**. Instead of
-copying public keys into `authorized_keys` on every server and confirming
-host fingerprints on every client:
+Iridium can also act as an **OpenSSH certificate authority**:
 
-- servers trust one **user CA**: every user certificate signed by it is
-  accepted for the login names (*principals*) it lists, until it expires;
-- clients trust one **host CA**: every host certificate for your domains is
-  accepted without a fingerprint prompt.
+- servers trust one **user CA** and accept every user certificate signed by
+  it for the login names (*principals*) it lists, until it expires — no more
+  `authorized_keys` maintenance;
+- clients trust one **host CA** and stop asking about host fingerprints.
 
-SSH certificates are a different format than X.509, so they use their own
-CAs (Ed25519). They are listed per tenant under **SSH certificates**.
+The **SSH certificates** page in the web UI contains an expandable
+step-by-step guide with your CA keys already filled into every command:
+create the CAs, create a key, sign it, save the certificate, prepare the
+servers, test, host certificates, revocation. The same guide, with
+troubleshooting, automation and special cases (Proxmox VE nodes, Windows
+servers), is in **[SSH.md](SSH.md)**.
 
-### Set up
+In short:
 
-1. *SSH certificates › Create SSH CA*: one **Host CA** and one **User CA**.
-2. **Host certificate** for each server: paste
-   `/etc/ssh/ssh_host_ed25519_key.pub`, enter the names clients use
-   (`web01.corp.example`, `web01`, its IP), *Sign*. Host principals must
-   belong to the tenant's allowed domains. Default validity 365 days.
-3. On the server:
-
-   ```bash
-   sudo install -m 0644 ssh_host_ed25519_key-cert.pub /etc/ssh/
-   sudo curl -fsSL http://pki.example.internal/ssh/system/user-ca.pub -o /etc/ssh/iridium_user_ca.pub
-   sudo curl -fsSL http://pki.example.internal/ssh/system/revoked_keys -o /etc/ssh/iridium_revoked_keys
-   printf '%s\n' 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' \
-     'TrustedUserCAKeys /etc/ssh/iridium_user_ca.pub' \
-     'RevokedKeys /etc/ssh/iridium_revoked_keys' | sudo tee /etc/ssh/sshd_config.d/50-iridium.conf
-   sudo sshd -t && (sudo systemctl reload ssh || sudo systemctl reload sshd)
-   ```
-
-   On RHEL 9 the drop-in directory is included by default as well; on older
-   systems append the three lines to `/etc/ssh/sshd_config`.
-4. On clients (or once in `/etc/ssh/ssh_known_hosts` for all users):
-
-   ```bash
-   curl -fsSL http://pki.example.internal/ssh/system/known_hosts >> ~/.ssh/known_hosts
-   ```
-
-   The line reads `@cert-authority *.corp.example,corp.example ssh-ed25519 …`.
-5. **User certificate**: the user creates a key (`ssh-keygen -t ed25519`),
-   you sign `id_ed25519.pub` with the User CA and the login name as
-   principal, the user saves the result as `~/.ssh/id_ed25519-cert.pub`.
-   Default validity 30 days (maximum 365); short lifetimes such as 8–24
-   hours work well with the API. Optional: restrict to source networks
-   (`source-address`), force a command, remove permissions such as port
-   forwarding.
+| Step | Where | What |
+|---|---|---|
+| 1 | web UI | create a user CA and a host CA (once) |
+| 2 | your computer | `ssh-keygen -t ed25519` |
+| 3 | web UI | sign `id_ed25519.pub` with the user CA; principals = your login names |
+| 4 | your computer | save the result as `~/.ssh/id_ed25519-cert.pub` |
+| 5 | each server | paste the block from the guide: `TrustedUserCAKeys` + `RevokedKeys` |
+| 6 | your computer | `ssh root@server` |
+| 7–8 | optional | host certificates and one `@cert-authority` line in `known_hosts` |
+| 9 | each server | install the hourly refresh of the revocation list |
 
 **Who may sign what:** everyone with the *operator* role (issue permission)
 in the tenant can sign user certificates for **any** login name, including
@@ -768,28 +747,6 @@ in the tenant can sign user certificates for **any** login name, including
 people who may log in everywhere, use separate tenants (and user CAs) for
 separate server groups, and restrict principals per account with
 `AuthorizedPrincipalsFile` where needed. Every signature is in the audit log.
-
-Windows 10/11 has OpenSSH built in: the same files go to
-`C:\Users\<name>\.ssh\`.
-
-### Revocation and automation
-
-*Revoke* adds the key to `http://<pki_host>/ssh/<tenant>/revoked_keys`.
-Servers read that file locally, so refresh it regularly, e.g. with a systemd
-timer or cron job running the `curl` line from step 3. **If the file is
-missing or unreadable, sshd rejects every public-key login** — keep the
-download atomic (`curl … -o file.tmp && mv file.tmp file`).
-
-Host certificates can be renewed with the API (token with the *operator*
-role):
-
-```bash
-curl -fsS -H "Authorization: Bearer $TOKEN" -X POST https://pki.example.internal:8443/api/v1/ssh/sign \
-  -d "{\"ca\":\"host\",\"public_key\":\"$(cat /etc/ssh/ssh_host_ed25519_key.pub)\",\"principals\":[\"$(hostname -f)\"]}" \
-  | jq -r .certificate | sudo tee /etc/ssh/ssh_host_ed25519_key-cert.pub
-```
-
-See [API.md](API.md#ssh-certificates) for all endpoints.
 
 ---
 
@@ -1031,7 +988,7 @@ trusted automatically.
 
 ```bash
 sudo /opt/iridium/update.sh                    # latest release
-sudo /opt/iridium/update.sh --version v0.3.0   # specific release
+sudo /opt/iridium/update.sh --version v0.3.1   # specific release
 sudo /opt/iridium/update.sh --binary ./iridium # self-built binary
 ```
 

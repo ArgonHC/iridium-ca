@@ -16,6 +16,7 @@ func (s *Server) sshRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /ssh", a(s.sshPage))
 	mux.Handle("POST /ssh/cas", a(s.sshCreateCA))
 	mux.Handle("POST /ssh/sign", a(s.sshSign))
+	mux.Handle("GET /ssh/certs/{id}", a(s.sshCertView))
 	mux.Handle("GET /ssh/certs/{id}/cert", a(s.sshCertDownload))
 	mux.Handle("POST /ssh/certs/{id}/revoke", a(s.sshRevoke))
 }
@@ -56,8 +57,51 @@ func (s *Server) sshPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusForbidden, "permission denied")
 		return
 	}
-	s.render(w, r, "ssh", "SSH certificates", "ssh", map[string]any{"CAs": s.Core.SSHCAs(tid), "Certs": certs,
-		"Extensions": sshca.AllUserExtensions, "Setup": s.sshSetupData(tid), "Base": s.Cfg.AdminBaseURL, "Now": time.Now()})
+	now := time.Now()
+	var g sshGuide
+	cas := s.Core.SSHCAs(tid)
+	for i := range cas {
+		if cas[i].Status != core.StatusActive {
+			continue
+		}
+		if cas[i].Kind == "user" && g.UserCA == nil {
+			g.UserCA = &cas[i]
+		}
+		if cas[i].Kind == "host" && g.HostCA == nil {
+			g.HostCA = &cas[i]
+		}
+	}
+	for _, c := range certs {
+		if c.DisplayStatus(now) != "active" {
+			continue
+		}
+		if c.Kind == "user" {
+			g.UserCerts++
+		} else {
+			g.HostCerts++
+		}
+	}
+	s.render(w, r, "ssh", "SSH certificates", "ssh", map[string]any{"CAs": cas, "Certs": certs, "Guide": g,
+		"Extensions": sshca.AllUserExtensions, "Setup": s.sshSetupData(tid), "Base": s.Cfg.AdminBaseURL, "Now": now})
+}
+
+// sshGuide drives the status shown in the step-by-step guide.
+type sshGuide struct {
+	UserCA, HostCA       *core.SSHCA
+	UserCerts, HostCerts int
+}
+
+func (s *Server) sshCertView(w http.ResponseWriter, r *http.Request) {
+	c, err := s.Core.SSHCert(s.actor(r), r.PathValue("id"))
+	if err != nil || c.TenantID != s.tenantID(r) {
+		s.fail(w, r, http.StatusNotFound, "not found")
+		return
+	}
+	s.render(w, r, "ssh_cert", "SSH certificate", "ssh", sshCertData(c, s.sshSetupData(c.TenantID)))
+}
+
+func sshCertData(c core.SSHCert, st sshSetup) map[string]any {
+	return map[string]any{"C": c, "Setup": st, "KeyName": sshKeyName(c.KeyType)}
 }
 
 func (s *Server) sshCreateCA(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +141,7 @@ func (s *Server) sshSign(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ssh", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, "ssh_cert", "SSH certificate", "ssh", map[string]any{"C": cert, "Setup": s.sshSetupData(in.TenantID)})
+	s.render(w, r, "ssh_cert", "SSH certificate", "ssh", sshCertData(cert, s.sshSetupData(in.TenantID)))
 }
 
 func (s *Server) sshCertDownload(w http.ResponseWriter, r *http.Request) {

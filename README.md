@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="docs/INSTALL.md">Installation</a> ·
+  <a href="docs/SSH.md">SSH guide</a> ·
   <a href="docs/ENTERPRISE.md">Enterprise guide</a> ·
   <a href="docs/HARDENING.md">Hardening</a> ·
   <a href="docs/API.md">API</a> ·
@@ -145,6 +146,7 @@ notifications, backup and restore, updates and troubleshooting — is in
 | Document | Content |
 |---|---|
 | [docs/INSTALL.md](docs/INSTALL.md) | Installation and operations guide |
+| [docs/SSH.md](docs/SSH.md) | SSH certificates step by step, for beginners |
 | [docs/ENTERPRISE.md](docs/ENTERPRISE.md) | Windows, Active Directory, users, databases, VPN, 802.1X, Kubernetes |
 | [docs/HARDENING.md](docs/HARDENING.md) | Hardening the host: SSH keys, firewall, updates, SELinux/AppArmor |
 | [docs/API.md](docs/API.md) | REST API, tokens, SSH signing, Ansible and Prometheus examples |

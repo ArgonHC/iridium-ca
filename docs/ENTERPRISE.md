@@ -381,7 +381,7 @@ The snippet under each preset shows the exact settings.
 ## 10. SSH
 
 Iridium's SSH CA (host and user certificates, revocation list, API) is
-described in [INSTALL.md, section 10](INSTALL.md#10-ssh-certificates). In
+described step by step in [SSH.md](SSH.md). In
 enterprise setups combine it with short-lived user certificates issued by
 your automation (API token with the *operator* role) and per-account
 `AuthorizedPrincipalsFile` mappings.

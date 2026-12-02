@@ -26,6 +26,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"errors"
+	"fmt"
 	"hash"
 	"unicode/utf16"
 )
@@ -264,8 +265,10 @@ func encrypt(plain []byte, password string, mode Mode) (pkix.AlgorithmIdentifier
 		if err != nil {
 			return pkix.AlgorithmIdentifier{}, nil, err
 		}
-		return pkix.AlgorithmIdentifier{Algorithm: oidPBEWithSHAAnd3DES, Parameters: asn1.RawValue{FullBytes: params}},
-			cbcEncrypt(block, iv, plain), nil
+		// Legacy mode exists only for systems that cannot read PBES2/AES
+		// (Windows Server 2016 and older, some appliances); it is never the default.
+		ct, err := cbcEncrypt(block, iv, plain)
+		return pkix.AlgorithmIdentifier{Algorithm: oidPBEWithSHAAnd3DES, Parameters: asn1.RawValue{FullBytes: params}}, ct, err
 	}
 	salt, iv := randBytes(16), randBytes(16)
 	key, err := pbkdf2.Key(sha256.New, password, salt, modernIterations, 32)
@@ -292,11 +295,18 @@ func encrypt(plain []byte, password string, mode Mode) (pkix.AlgorithmIdentifier
 	if err != nil {
 		return pkix.AlgorithmIdentifier{}, nil, err
 	}
-	return pkix.AlgorithmIdentifier{Algorithm: oidPBES2, Parameters: asn1.RawValue{FullBytes: params}},
-		cbcEncrypt(block, iv, plain), nil
+	ct, err := cbcEncrypt(block, iv, plain)
+	return pkix.AlgorithmIdentifier{Algorithm: oidPBES2, Parameters: asn1.RawValue{FullBytes: params}}, ct, err
 }
 
-func cbcEncrypt(block cipher.Block, iv, plain []byte) []byte {
+// maxPlain bounds the data encrypted into one PKCS#12 bag (keys and
+// certificate chains are a few kilobytes).
+const maxPlain = 1 << 20
+
+func cbcEncrypt(block cipher.Block, iv, plain []byte) ([]byte, error) {
+	if len(plain) > maxPlain {
+		return nil, fmt.Errorf("pkcs12: %d bytes exceed the limit of %d bytes", len(plain), maxPlain)
+	}
 	bs := block.BlockSize()
 	pad := bs - len(plain)%bs
 	buf := make([]byte, len(plain)+pad)
@@ -305,7 +315,7 @@ func cbcEncrypt(block cipher.Block, iv, plain []byte) []byte {
 		buf[i] = byte(pad)
 	}
 	cipher.NewCBCEncrypter(block, iv).CryptBlocks(buf, buf)
-	return buf
+	return buf, nil
 }
 
 func computeMAC(content []byte, password string, mode Mode) (macData, error) {

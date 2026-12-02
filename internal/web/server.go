@@ -340,7 +340,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, status int, msg st
 
 // back redirects to the referring page (same origin only) or fallback.
 func (s *Server) back(w http.ResponseWriter, r *http.Request, fallback string) {
-	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && strings.HasPrefix(ref.Path, "/") {
+	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && isLocalPath(ref.Path) {
 		target := ref.Path
 		if ref.RawQuery != "" {
 			target += "?" + ref.RawQuery
